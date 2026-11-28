@@ -282,6 +282,13 @@ export function classifyRateLimit(status: number, body: string): AnnotateErrorCo
    */
   if (status === 401 || status === 403) return 'key_rejected';
 
+  /**
+   * Google's own status for an empty balance. It used to arrive as 429 with
+   * a message; it now also arrives as 402, and that one fell through to
+   * "something went wrong, try again", which is the wrong advice.
+   */
+  if (status === 402) return 'credits_exhausted';
+
   if (status !== 429) return null;
 
   const haystack = body.toLowerCase();

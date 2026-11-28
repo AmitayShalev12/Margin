@@ -48,6 +48,10 @@ export const routes: Routes = [
       section('rules', () =>
         import('./features/courses/course-rules').then((m) => m.CourseRules),
       ),
+      // One part of the rules, in a tab of its own under the course.
+      section('rules/:section', () =>
+        import('./features/courses/course-rules').then((m) => m.CourseRules),
+      ),
       section('process', () =>
         import('./features/courses/course-world/course-process').then((m) => m.CourseProcess),
       ),

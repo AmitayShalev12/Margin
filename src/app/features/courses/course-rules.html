@@ -1,5 +1,10 @@
 <div class="page">
   @if (course(); as opened) {
+  @if (section()) {
+    <a class="btn btn-plain btn-sm kb-back" [routerLink]="['/courses', opened.id, 'rules']">
+      לכל הכללים והחומרים
+    </a>
+  } @else {
   <div class="take-rules">
     @if (takingRules()) {
       <div class="card take-rules-card">
@@ -33,38 +38,45 @@
       }
     }
   </div>
+  }
 
   <div class="kb">
-    @for (s of sections(); track s.id) {
+    @for (s of shown(); track s.id) {
       <div class="kb-section">
-        <button
-          type="button"
-          class="kb-head"
-          [attr.aria-expanded]="isOpen(s.id)"
-          (click)="toggle(s.id)"
-        >
-          <span class="kb-label">
-            <span class="kb-title">{{ s.title }}</span>
-            <span class="kb-meta">{{ s.meta }}</span>
-          </span>
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-            [class.open]="isOpen(s.id)"
-          >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
-        </button>
+        @if (section()) {
+          <!-- Open in a tab of its own: the whole part, with nothing to fold. -->
+          <div class="kb-head kb-head-open">
+            <span class="kb-label">
+              <h2 class="kb-title">{{ s.title }}</h2>
+              <span class="kb-meta">{{ s.meta }}</span>
+            </span>
+          </div>
+        } @else {
+          <!-- Each part opens in a tab of its own, under the course. -->
+          <a class="kb-head" [routerLink]="['/courses', opened.id, 'rules', s.id]">
+            <span class="kb-label">
+              <span class="kb-title">{{ s.title }}</span>
+              <span class="kb-meta">{{ s.meta }}</span>
+            </span>
+            <svg
+              class="kb-go"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m15 6-6 6 6 6" />
+            </svg>
+          </a>
+        }
 
-        @if (isOpen(s.id)) {
-          <div class="kb-body anim-unfold">
+        @if (section()) {
+          <div class="kb-body">
             @if (s.groupKey; as key) {
               <div class="group-tools">
                 @if (renamingGroup() === key) {

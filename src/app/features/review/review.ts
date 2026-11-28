@@ -29,6 +29,7 @@ import {
 } from '../../core/presentation/annotation-kind';
 import { renderBlock, sectionsOf } from '../../core/presentation/document-render';
 import { savedComments } from '../../core/presentation/saved-comments';
+import { ruleKindFor, toldRule } from '../../core/learning/told';
 import { roundChanges } from '../../core/rounds/round-changes';
 import { SELECTION_REFUSAL, anchorFromSelection } from '../../core/presentation/selection-anchor';
 import { submittedAt } from '../../core/presentation/submission-status';
@@ -637,8 +638,52 @@ export class Review {
     this.data.setAnnotationStatus(id, status);
     this.sheetId.set(null);
     if (this.editingId() === id) this.editingId.set(null);
+    if (this.tellingId() === id) this.tellingId.set(null);
+    this.toldSaved.set(false);
     // A removed note leaves the screen, so the way back has to stay behind.
     this.removed.set(status === 'dismissed' ? id : null);
+  }
+
+  // -- saying something to the AI about a note --------------------------------
+
+  /** The note she is writing to the AI about, and what she has typed so far. */
+  protected readonly tellingId = signal<UUID | null>(null);
+  protected readonly told = signal('');
+  /** True once her words were saved, until she closes the line that says so. */
+  protected readonly toldSaved = signal(false);
+
+  protected startTelling(id: UUID) {
+    this.told.set('');
+    this.editingId.set(null);
+    this.tellingId.set(id);
+  }
+
+  /**
+   * Keeps what she said as a rule of hers, and removes the note or leaves it.
+   *
+   * Nothing is sent anywhere now. Her rules go with every later check in this
+   * course, together with the name of the stage being checked, so "not here,
+   * but from the proposal onward" is read by the model the next time it
+   * drafts. She can read, change or delete it under the course's rules.
+   */
+  protected tell(id: UUID, keep: boolean) {
+    const said = this.told().trim();
+    const note = this.live().find((a) => a.id === id);
+    if (!said || !note) return;
+
+    const stage = this.data.assignmentById(this.submission().assignment_id)?.title ?? null;
+    const saved = this.data.addCourseRule(
+      ruleKindFor(note.kind),
+      toldRule({ stage, note: note.ai_body ?? note.body, said, kept: keep }),
+      'teacher',
+    );
+    if (!saved) return;
+
+    this.tellingId.set(null);
+    this.told.set('');
+    if (keep) this.sheetId.set(null);
+    else this.decide(id, 'dismissed');
+    this.toldSaved.set(true);
   }
 
   /** The note she just removed, until she brings it back or moves on. */

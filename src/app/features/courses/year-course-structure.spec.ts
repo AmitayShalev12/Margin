@@ -485,6 +485,7 @@ describe('no way in is left broken', () => {
       'papers',
       'student/:studentId',
       'rules',
+      'rules/:section',
       'process',
       'grading',
       'style',

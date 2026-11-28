@@ -10,9 +10,10 @@ type View = 'table' | 'chart';
 
 function savedView(): View {
   try {
-    return localStorage.getItem(VIEW_KEY) === 'chart' ? 'chart' : 'table';
+    // The map first: it is the process as she drew it. The table if she chose it.
+    return localStorage.getItem(VIEW_KEY) === 'table' ? 'table' : 'chart';
   } catch {
-    return 'table';
+    return 'chart';
   }
 }
 
@@ -23,11 +24,11 @@ function savedView(): View {
   imports: [CommonNotes, CourseTasks, ProcessTable, StageChart],
   template: `
     <div class="views" role="group" aria-label="תצוגה">
+      <button type="button" class="view" [attr.aria-pressed]="view() === 'chart'" (click)="show('chart')">
+        מפת התהליך
+      </button>
       <button type="button" class="view" [attr.aria-pressed]="view() === 'table'" (click)="show('table')">
         טבלה
-      </button>
-      <button type="button" class="view" [attr.aria-pressed]="view() === 'chart'" (click)="show('chart')">
-        תרשים זרימה
       </button>
     </div>
 

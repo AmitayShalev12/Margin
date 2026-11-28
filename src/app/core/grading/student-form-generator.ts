@@ -34,6 +34,11 @@ const FAILURE_MESSAGES: Record<string, string> = {
   safety_blocked: 'חלק מהטופס הזה לא עבר עיבוד אוטומטי. אפשר לכתוב אותו ידנית.',
   rate_limited: 'יותר מדי בקשות ברצף. אפשר לנסות שוב עוד רגע.',
   daily_cap: 'נגמרה המכסה היומית. אפשר לנסות שוב מחר.',
+  // Waiting does not help with either of these, so neither says "try again".
+  credits_exhausted:
+    'נגמרו הקרדיטים בחשבון ה־Gemini. צריך לטעון קרדיטים ב־AI Studio (ai.studio/projects) — המתנה לא תעזור כאן.',
+  key_rejected:
+    'המפתח לא התקבל אצל Google. אפשר לבדוק אותו במסך "הסגנון שלי", או למחוק אותו ולחזור למפתח המשותף.',
   bad_response: 'התשובה שהתקבלה לא הייתה שלמה. אפשר לנסות שוב.',
   no_entries: 'אין עדיין שורות בטופס הפנימי של התלמידה הזו.',
   generation_failed: 'משהו השתבש בניסוח הטופס. אפשר לנסות שוב.',

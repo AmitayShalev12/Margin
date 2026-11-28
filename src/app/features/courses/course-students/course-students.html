@@ -228,6 +228,15 @@
           }
         </a>
         <span class="student-go" aria-hidden="true">‹</span>
+        <!-- Her grade form, one press from her name. Outside the row's own link. -->
+        <a
+          class="btn btn-ghost btn-sm grade-link"
+          [routerLink]="['/courses', data.course()?.id, 'grading']"
+          [queryParams]="{ of: row.id }"
+          [attr.aria-label]="'טופס ציון של ' + row.name"
+        >
+          טופס ציון
+        </a>
       </li>
     } @empty {
       <li class="empty">

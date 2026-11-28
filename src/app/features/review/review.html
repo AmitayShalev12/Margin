@@ -1,3 +1,50 @@
+<!--
+  Saying something to the AI about one of its notes, in her own words. Used by
+  the note beside the paper and by the sheet on a phone.
+-->
+<ng-template #tellAi let-c>
+  @if (tellingId() === c.id) {
+    <div class="tell">
+      <label class="tell-label" [attr.for]="'tell-' + c.id">מה לומר ל־AI על ההערה הזאת?</label>
+      <textarea
+        class="editor"
+        rows="3"
+        [id]="'tell-' + c.id"
+        [value]="told()"
+        (input)="told.set($any($event.target).value)"
+        placeholder="למשל: בשלב הזה זה לא רלוונטי כי…, אבל בשלבים הבאים כן להעיר על זה כי…"
+      ></textarea>
+      <p class="tell-hint">
+        ה־AI יקרא את זה בכל בדיקה הבאה בקורס הזה. זה נשמר ב״כללים וחומרים״, ושם אפשר לשנות או
+        למחוק.
+      </p>
+      <div class="actions">
+        <button
+          type="button"
+          class="act act-accept"
+          [disabled]="!told().trim()"
+          (click)="tell(c.id, false)"
+        >
+          לשמור ולהסיר את ההערה
+        </button>
+        <button
+          type="button"
+          class="act act-ghost"
+          [disabled]="!told().trim()"
+          (click)="tell(c.id, true)"
+        >
+          לשמור ולהשאיר אותה
+        </button>
+        <button type="button" class="act act-quiet" (click)="tellingId.set(null)">ביטול</button>
+      </div>
+    </div>
+  } @else {
+    <button type="button" class="btn btn-plain btn-sm tell-open" (click)="startTelling(c.id)">
+      לומר משהו ל־AI על ההערה
+    </button>
+  }
+</ng-template>
+
 <!-- Approving what is left in one press: beside the paper on a wide screen, above the list on a phone. -->
 <ng-template #rest>
   @if (pendingCount() > 1) {
@@ -329,6 +376,10 @@
                               טופל
                             </button>
                           </div>
+                          <ng-container
+                            [ngTemplateOutlet]="tellAi"
+                            [ngTemplateOutletContext]="{ $implicit: c }"
+                          />
                         } @else if (c.canUndo) {
                           <!--
                             The way back. Until this existed a decision was
@@ -519,6 +570,7 @@
         <button type="button" class="sheet-resolve" (click)="decide(c.id, 'resolved')">
           סימון כטופל
         </button>
+        <ng-container [ngTemplateOutlet]="tellAi" [ngTemplateOutletContext]="{ $implicit: c }" />
       } @else if (c.canUndo) {
         <!-- The same way back as on the card. -->
         <div class="sheet-actions">
@@ -599,9 +651,14 @@
 
 @if (removed()) {
   <div class="back-bar anim-rise" role="status">
-    <span>ההערה הוסרה.</span>
+    <span>{{ toldSaved() ? 'ההערה הוסרה, ומה שאמרת נשמר ל־AI.' : 'ההערה הוסרה.' }}</span>
     <button type="button" class="btn btn-primary btn-sm" (click)="bringBack()">להחזיר אותה</button>
     <button type="button" class="btn btn-plain btn-sm" (click)="removed.set(null)">סגירה</button>
+  </div>
+} @else if (toldSaved()) {
+  <div class="back-bar anim-rise" role="status">
+    <span>מה שאמרת נשמר. ה־AI יתחשב בזה מהבדיקה הבאה.</span>
+    <button type="button" class="btn btn-plain btn-sm" (click)="toldSaved.set(false)">סגירה</button>
   </div>
 } @else if (cameFrom()) {
   <div class="back-bar anim-rise" role="region" aria-label="חזרה להערה">

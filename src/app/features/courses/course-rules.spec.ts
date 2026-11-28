@@ -35,7 +35,8 @@ class FakeSupabase {
  * difference between a dead end and a detour.
  */
 
-function make() {
+/** `section` is the part open in its own tab; without it, the list of parts. */
+function make(section?: string) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -49,6 +50,7 @@ function make() {
   store.createCourse('סמינריון', 'תשפ״ו');
 
   const fixture = TestBed.createComponent(CourseRules);
+  if (section) fixture.componentRef.setInput('section', section);
   fixture.detectChanges();
 
   return {
@@ -59,7 +61,6 @@ function make() {
       draftBody(): string;
       draftTitle(): string;
       startAdding(id: string): void;
-      toggle(id: string): void;
       startEditItem(id: string, text: string): void;
       shownStudents(): { full_name: string }[];
       removeStudent(id: string): void;
@@ -149,12 +150,10 @@ describe('the upload control itself', () => {
    * `.link` class on a label, indistinguishable from the prose around it.
    */
   it('looks like a button, and takes more than .docx', () => {
-    const page = make();
-
-    // The control lives inside a section's add form, so open one — asserting
+    // The control lives inside a part's add form, so open that part — asserting
     // on an element that was never rendered is a test that passes by default.
-    // The add form lives inside an expanded section, so open it first.
-    page.component.toggle('models');
+    const page = make('models');
+
     page.component.startAdding('models');
     page.fixture.detectChanges();
 
@@ -178,7 +177,8 @@ describe('the upload control itself', () => {
  */
 describe('editing what is already saved', () => {
   function withRule(body = 'לכתוב בגוף שלישי') {
-    const page = make();
+    // A rule with no group of its own is one of hers.
+    const page = make('rules-own');
     const store = TestBed.inject(DataStore);
     const rule = store.addCourseRule('language', body, 'teacher');
     page.fixture.detectChanges();
@@ -431,5 +431,41 @@ describe('flowText', () => {
       'בעבודה:\n- מבוא\n- שיטה\n1. דיון\nא. סיכום',
     );
     expect(flowText('כלל אחד')).toBe('כלל אחד');
+  });
+});
+
+/**
+ * Each part opens in a tab of its own.
+ *
+ * She asked for the rules not to be one long folding page: the list names the
+ * parts, and pressing one opens it under the course, beside whatever else she
+ * has open there.
+ */
+describe('the parts of the rules, as places of their own', () => {
+  it('lists every part as a link to its own address, with none of them unfolded', () => {
+    const page = make();
+    const store = TestBed.inject(DataStore);
+    store.addCourseRule('language', 'לכתוב בגוף שלישי', 'teacher');
+    page.fixture.detectChanges();
+
+    const element = page.fixture.nativeElement as HTMLElement;
+    const links = [...element.querySelectorAll('a.kb-head')].map((a) => a.getAttribute('href'));
+    const course = store.course()!.id;
+
+    expect(links).toContain(`/courses/${course}/rules/rules-own`);
+    expect(links).toContain(`/courses/${course}/rules/syllabus`);
+    expect(element.textContent).not.toContain('לכתוב בגוף שלישי');
+  });
+
+  it('shows one part alone when its tab is open, with the way back to the list', () => {
+    const page = make('rules-own');
+    const store = TestBed.inject(DataStore);
+    store.addCourseRule('language', 'לכתוב בגוף שלישי', 'teacher');
+    page.fixture.detectChanges();
+
+    const element = page.fixture.nativeElement as HTMLElement;
+    expect(element.querySelectorAll('.kb-section')).toHaveLength(1);
+    expect(element.textContent).toContain('לכתוב בגוף שלישי');
+    expect(element.textContent).toContain('לכל הכללים והחומרים');
   });
 });

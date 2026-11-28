@@ -20,6 +20,7 @@ import { CourseSwitcher } from './shared/ui/course-switcher/course-switcher';
 import { Icon } from './shared/ui/icon/icon';
 import { SaveError } from './shared/ui/save-error/save-error';
 import { TabStrip } from './shared/ui/tab-strip/tab-strip';
+import { SubTabStrip } from './shared/ui/tab-strip/sub-tab-strip';
 
 @Component({
   selector: 'app-root',
@@ -33,6 +34,7 @@ import { TabStrip } from './shared/ui/tab-strip/tab-strip';
     SaveError,
     CourseSwitcher,
     TabStrip,
+    SubTabStrip,
     AddStudent,
     AddCourse,
     AssistantPanel, TopTools, SideDock, AccountCorner],

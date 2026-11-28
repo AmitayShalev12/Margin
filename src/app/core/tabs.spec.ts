@@ -111,7 +111,9 @@ describe('opening places', () => {
 
     tabs.visit(`/review/${paper.id}`);
 
-    expect(tabs.tabs()[0].title).toBe('נועה כהן');
+    // Her paper sits under its course, which is what the top row shows.
+    expect(tabs.tabs()[0].title).toBe('שיטות מחקר');
+    expect(tabs.subTabs().map((t) => t.title)).toEqual(['הקורס', 'נועה כהן: עבודה']);
   });
 
   it(`holds at most ${MAX_TABS}, dropping the one unused longest`, () => {
@@ -212,5 +214,119 @@ describe('a course is one tab', () => {
     expect(tabKey('/courses/c1/students')).toBe('course:c1');
     expect(tabKey('/courses/c1/rules')).toBe('course:c1');
     expect(tabKey('/courses')).toBe('courses');
+  });
+});
+
+/**
+ * Two layers. The top row is the main places; what she opens from inside a
+ * course sits in a second row under that course, not beside the settings.
+ */
+describe('what is open under a course', () => {
+  function withPaper() {
+    const made = setup();
+    const course = made.store.createCourse('סמינריון', 'תשפ״ז')!;
+    made.store.createAssignment('עבודה');
+    const noa = made.store.addStudent('נועה כהן')!;
+    const paper = made.store.addUploadedSubmission({
+      studentId: noa.id,
+      title: null,
+      blocks: [{ id: 'b1', index: 0, type: 'paragraph', text: 'פסקה' }],
+      text: 'פסקה',
+      fileName: 'a.docx',
+    })!;
+    return { ...made, course, noa, paper };
+  }
+
+  const keys = (list: { key: string }[]) => list.map((t) => t.key);
+
+  it('opens a student under her course, and leaves the top row to the main places', () => {
+    const { tabs, course, noa } = withPaper();
+
+    tabs.visit('/settings');
+    tabs.visit(`/courses/${course.id}/students`);
+    tabs.visit(`/courses/${course.id}/student/${noa.id}`);
+
+    expect(keys(tabs.tabs())).toEqual(['settings', `course:${course.id}`]);
+    expect(keys(tabs.subTabs())).toEqual([`course:${course.id}`, `student:${noa.id}`]);
+    // The course is lit in the top row while something under it is on screen.
+    expect(tabs.tabs().find((t) => t.active)?.key).toBe(`course:${course.id}`);
+    expect(tabs.subTabs().find((t) => t.active)?.key).toBe(`student:${noa.id}`);
+  });
+
+  it('puts a paper, its message and a group of rules under the same course', () => {
+    const { tabs, course, paper } = withPaper();
+
+    tabs.visit(`/review/${paper.id}`);
+    tabs.visit(`/communication/${paper.id}`);
+    tabs.visit(`/courses/${course.id}/rules/rules-own`);
+
+    expect(keys(tabs.tabs())).toEqual([`course:${course.id}`]);
+    expect(tabs.subTabs().map((t) => t.title)).toEqual([
+      'הקורס',
+      'נועה כהן: עבודה',
+      'מייל: נועה כהן',
+      'הכללים שלי',
+    ]);
+  });
+
+  it('shows no second row for a course with nothing open under it', () => {
+    const { tabs, course } = withPaper();
+
+    tabs.visit(`/courses/${course.id}/rules`);
+
+    expect(tabs.subTabs()).toEqual([]);
+  });
+
+  it('shows no second row on a main place', () => {
+    const { tabs, paper } = withPaper();
+
+    tabs.visit(`/review/${paper.id}`);
+    tabs.visit('/settings');
+
+    expect(tabs.subTabs()).toEqual([]);
+  });
+
+  it('gives the course a place in the top row even when she went straight to a paper', () => {
+    const { tabs, course, paper } = withPaper();
+
+    tabs.visit(`/review/${paper.id}`);
+
+    const top = tabs.tabs();
+    expect(keys(top)).toEqual([`course:${course.id}`]);
+    expect(top[0].url).toBe(`/courses/${course.id}`);
+  });
+
+  it('closes back to the neighbour in the row, then to the course', () => {
+    const { tabs, course, noa, paper, navigated } = withPaper();
+    tabs.visit(`/courses/${course.id}/process`);
+    tabs.visit(`/courses/${course.id}/student/${noa.id}`);
+    tabs.visit(`/review/${paper.id}`);
+
+    tabs.close(`review:${paper.id}`);
+    expect(navigated.at(-1)).toBe(`/courses/${course.id}/student/${noa.id}`);
+
+    tabs.visit(`/courses/${course.id}/student/${noa.id}`);
+    tabs.close(`student:${noa.id}`);
+    expect(navigated.at(-1)).toBe(`/courses/${course.id}/process`);
+  });
+
+  it('closes a course together with everything open under it', () => {
+    const { tabs, course, noa, paper, navigated } = withPaper();
+    tabs.visit('/settings');
+    tabs.visit(`/courses/${course.id}/student/${noa.id}`);
+    tabs.visit(`/review/${paper.id}`);
+
+    tabs.close(`course:${course.id}`);
+
+    expect(keys(tabs.tabs())).toEqual(['settings']);
+    expect(navigated.at(-1)).toBe('/settings');
+  });
+
+  it('cannot close the course from its own second row', () => {
+    const { tabs, course, noa } = withPaper();
+
+    tabs.visit(`/courses/${course.id}/student/${noa.id}`);
+
+    expect(tabs.subTabs()[0]).toMatchObject({ title: 'הקורס', closable: false });
   });
 });

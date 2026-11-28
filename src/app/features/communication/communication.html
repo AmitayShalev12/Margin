@@ -1,28 +1,6 @@
 <div class="page">
   <app-page-header [title]="mailing ? 'המייל לתלמידה' : 'ההערות במסמך'" [subtitle]="subtitle()" />
 
-  @if (submissions().length > 1) {
-    <div class="picker" role="tablist" aria-label="בחירת עבודה">
-      @for (s of submissions(); track s.id) {
-        <button
-          type="button"
-          class="pick"
-          role="tab"
-          [class.is-active]="s.id === submission()?.id"
-          [attr.aria-selected]="s.id === submission()?.id"
-          (click)="select(s.id)"
-        >
-          <span class="pick-name">{{ s.name }}</span>
-          @if (mailing && s.sent) {
-            <span class="pick-sent">נשלח</span>
-          } @else if (s.ready) {
-            <span class="pick-count">{{ s.ready }}</span>
-          }
-        </button>
-      }
-    </div>
-  }
-
   @if (!submission()) {
     <div class="card empty">
       <p class="hint">אין עדיין עבודות לכתוב עליהן.</p>

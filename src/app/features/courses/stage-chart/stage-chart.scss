@@ -121,3 +121,94 @@
     background: var(--c-surface);
   }
 }
+
+// -- standing on a station -----------------------------------------------------
+
+.stage-press {
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  min-block-size: 2.5rem;
+  align-items: center;
+
+  &:hover .stage-title {
+    color: var(--c-accent-strong);
+  }
+}
+
+.stage.is-open {
+  border-color: var(--c-accent);
+  box-shadow: 0 0 0 2px var(--c-accent-line);
+}
+
+.station {
+  margin-block-start: var(--s-4);
+  padding: var(--s-4);
+  border: 1px solid var(--c-accent-line);
+  border-radius: var(--r-md);
+  background: var(--c-surface);
+}
+
+.station-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.station-title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--fs-md, 1rem);
+  font-weight: 600;
+}
+
+.station-lists {
+  display: grid;
+  gap: var(--s-4);
+  margin-block-start: var(--s-3);
+
+  @media (min-width: $bp-md) {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.station-label {
+  margin: 0 0 var(--s-1);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--c-ink-2);
+}
+
+.station-names {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.station-actions,
+.add-station,
+.add-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+.station-actions {
+  margin-block-start: var(--s-3);
+  padding-block-start: var(--s-3);
+  border-block-start: 1px solid var(--c-line);
+}
+
+.add-station {
+  margin-block-start: var(--s-4);
+}
+
+.add-form .control {
+  flex: 1 1 14rem;
+}

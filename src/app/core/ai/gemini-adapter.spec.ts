@@ -438,6 +438,12 @@ describe('a 429 that waiting cannot fix', () => {
     expect(classifyRateLimit(429, depleted)).toBe('credits_exhausted');
   });
 
+  /** What Google sent her on 22.11.2026: the same message, under status 402. */
+  it('reads the same thing when it arrives as 402', () => {
+    expect(classifyRateLimit(402, depleted)).toBe('credits_exhausted');
+    expect(isRetryable(402, 'credits_exhausted')).toBe(false);
+  });
+
   /** Checked before the per-minute and per-day tests, since it wears 429 too. */
   it('does not let the ordinary limits swallow it', () => {
     const both = JSON.stringify({

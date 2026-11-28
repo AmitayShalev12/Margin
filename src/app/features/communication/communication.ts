@@ -69,10 +69,12 @@ export class Communication {
   protected readonly handedOver = signal(false);
   protected readonly copied = signal(false);
 
-  protected readonly submissions = computed(() =>
+  private readonly everyPaper = computed(() =>
     this.data.courseSubmissions().map((s) => ({
       id: s.id,
       name: this.data.studentName(s.student_id),
+      // A student has a paper per stage, so the name alone does not say which.
+      task: this.data.assignmentById(s.assignment_id)?.title ?? '',
       ready: standsBehind(this.data.annotations(), s.id, this.data.roundFor(s.id)?.id ?? null)
         .length,
       sent: this.data.studentEmail(s.id)?.status === 'sent',
@@ -84,7 +86,7 @@ export class Communication {
     return (
       this.data.submission(id) ??
       // Whichever has review work waiting to be sent, else simply the first.
-      this.data.submission(this.submissions().find((s) => s.ready && !s.sent)?.id) ??
+      this.data.submission(this.everyPaper().find((s) => s.ready && !s.sent)?.id) ??
       this.data.courseSubmissions()[0]
     );
   });

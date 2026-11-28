@@ -718,6 +718,37 @@
   align-self: flex-start;
 }
 
+// -- saying something to the AI about a note ---------------------------------
+
+.tell-open {
+  align-self: flex-start;
+  margin-block-start: var(--s-1);
+  color: var(--c-ink-2);
+}
+
+.tell {
+  display: grid;
+  gap: var(--s-2);
+  margin-block-start: var(--s-2);
+  padding-block-start: var(--s-2);
+  border-block-start: 1px solid var(--c-line);
+}
+
+.tell-label {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.tell-hint {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--c-ink-3);
+}
+
+.tell .actions {
+  flex-wrap: wrap;
+}
+
 // -- a comment she writes herself --------------------------------------------
 
 .selection-error {

@@ -25,7 +25,12 @@ import {
   retryDelayMs,
   type Interaction,
 } from '../_shared/gemini.ts';
-import { MODEL_CONFIG, type AnnotateErrorCode } from '../_shared/model-config.ts';
+import { describeModelError, teacherCredentials } from '../_shared/credentials.ts';
+import {
+  MODEL_CONFIG,
+  type AnnotateErrorCode,
+  type ModelConfig,
+} from '../_shared/model-config.ts';
 
 // ---------------------------------------------------------------------------
 // Wire contract. Canonical definition: src/app/core/grading/contract.ts.
@@ -175,6 +180,8 @@ function json(body: unknown, status: number, headers: Record<string, string> = {
 function statusFor(code: AnnotateErrorCode): number {
   if (code === 'safety_blocked') return 422;
   if (code === 'rate_limited' || code === 'daily_cap') return 429;
+  // The same status the notes function gives it, so the app reads one thing.
+  if (code === 'credits_exhausted') return 429;
   return 502;
 }
 
@@ -183,15 +190,18 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function generate(
   apiKey: string,
   body: StudentFormRequest,
-): Promise<{ ok: true; text: string } | { ok: false; code: AnnotateErrorCode }> {
+  config: ModelConfig,
+): Promise<{ ok: true; text: string } | { ok: false; code: AnnotateErrorCode; reason?: string }> {
   const requestBody = buildRequestBody({
-    config: MODEL_CONFIG,
+    config,
     systemInstruction: `${INSTRUCTIONS}\n\n${knowledgeBase(body)}`,
     input: internalForm(body),
     schema: sectionSchema(body.categories.map((c) => c.id)),
   });
 
   let lastCode: AnnotateErrorCode = 'generation_failed';
+  // Why the provider refused, for the small print under her message.
+  let lastReason: string | undefined;
 
   for (let attempt = 0; attempt < MODEL_CONFIG.maxAttempts; attempt++) {
     let response: Response;
@@ -218,18 +228,19 @@ async function generate(
     const errorBody = await response.text();
     const rateCode = classifyRateLimit(response.status, errorBody);
     lastCode = rateCode ?? 'generation_failed';
+    lastReason = describeModelError(response.status, errorBody);
 
     if (!isRetryable(response.status, rateCode) || attempt === MODEL_CONFIG.maxAttempts - 1) {
       if (lastCode !== 'daily_cap') {
         console.error('student-form: model call failed', response.status, errorBody.slice(0, 400));
       }
-      return { ok: false, code: lastCode };
+      return { ok: false, code: lastCode, reason: lastReason };
     }
 
     await sleep(retryDelayMs(errorBody, attempt, MODEL_CONFIG.backoffBaseMs));
   }
 
-  return { ok: false, code: lastCode };
+  return { ok: false, code: lastCode, reason: lastReason };
 }
 
 Deno.serve(async (request: Request) => {
@@ -242,8 +253,17 @@ Deno.serve(async (request: Request) => {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, headers);
 
-  const apiKey = Deno.env.get(MODEL_CONFIG.apiKeyEnvVar);
+  /**
+   * Her key and model if she has set them, the shared key otherwise: the
+   * same choice the notes function makes. This one used to run on the shared
+   * key regardless, so what she paid for was not what wrote to her student.
+   */
+  const hers = await teacherCredentials(request, 'student-form');
+  const apiKey = hers.key ?? Deno.env.get(MODEL_CONFIG.apiKeyEnvVar);
   if (!apiKey) return json({ error: 'missing_api_key' }, 500, headers);
+  const config = { ...MODEL_CONFIG, model: hers.model ?? MODEL_CONFIG.model };
+  // Which key the run spent. Says which, never anything about it.
+  const keySource = hers.key ? 'teacher' : 'shared';
 
   let body: StudentFormRequest;
   try {
@@ -256,8 +276,14 @@ Deno.serve(async (request: Request) => {
   if (!body.categories?.length) return json({ error: 'no_categories' }, 400, headers);
 
   try {
-    const generated = await generate(apiKey, body);
-    if (!generated.ok) return json({ error: generated.code }, statusFor(generated.code), headers);
+    const generated = await generate(apiKey, body, config);
+    if (!generated.ok) {
+      return json(
+        { error: generated.code, key_source: keySource, reason: generated.reason ?? null },
+        statusFor(generated.code),
+        headers,
+      );
+    }
 
     let payload: { summary?: unknown; sections?: unknown };
     try {

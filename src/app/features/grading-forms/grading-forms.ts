@@ -1,5 +1,5 @@
 import { dualDateText } from '../../core/dates/hebrew-date';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { DataStore } from '../../core/data/data-store';
@@ -52,6 +52,15 @@ export class GradingForms {
   private readonly data = inject(DataStore);
   private readonly generator = inject(AnnotationGenerator);
   protected readonly replies = inject(CriterionReply);
+
+  /**
+   * The student whose form was asked for, from the address (`?of=`).
+   *
+   * The button beside her name in the list of students sends this. Without it
+   * the screen opened on whichever paper came first, and she had to find the
+   * student again in a list she had just picked her from.
+   */
+  readonly of = input<string>();
 
   /** Which submission's form is on screen. Defaults to the first with work on it. */
   private readonly selected = signal<UUID | null>(null);
@@ -172,6 +181,15 @@ export class GradingForms {
   protected readonly submissionId = computed(() => {
     const chosen = this.selected();
     if (chosen) return chosen;
+
+    // Her own papers first: the one with lines on its form, else her latest.
+    const student = this.of();
+    if (student) {
+      const hers = this.data.courseSubmissions().filter((s) => s.student_id === student);
+      const lined = hers.find((s) => this.submissions().find((x) => x.id === s.id)?.lines);
+      const paper = lined ?? hers[hers.length - 1];
+      if (paper) return paper.id;
+    }
     const withLines = this.submissions().find((s) => s.lines > 0);
     return withLines?.id ?? this.submissions()[0]?.id ?? null;
   });

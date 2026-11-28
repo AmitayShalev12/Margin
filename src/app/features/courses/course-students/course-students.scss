@@ -454,3 +454,10 @@
   font-size: var(--fs-xl);
   line-height: 1;
 }
+
+// Beside her name, not under it: it is an action on the row, not part of it.
+.grade-link {
+  flex: 0 0 auto;
+  align-self: center;
+  white-space: nowrap;
+}

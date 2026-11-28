@@ -79,7 +79,8 @@
 // The tab strip needs room to be useful; on a phone the bottom bar switches
 // places instead. From tablet up the bar becomes the tabs' row: the tabs take
 // the space and sit on its bottom edge, the year and search stay centred.
-.tab-strip {
+.tab-strip,
+.sub-tab-strip {
   display: none;
 }
 
@@ -106,6 +107,10 @@
     align-items: flex-end;
     flex: 1 1 auto;
     min-inline-size: 0;
+  }
+
+  .sub-tab-strip {
+    display: block;
   }
 }
 

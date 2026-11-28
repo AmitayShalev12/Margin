@@ -303,6 +303,9 @@ export class Approval {
 
   protected markSent() {
     const paper = this.paper();
-    if (paper) this.data.setSubmissionStatus(paper.id, 'notes_sent');
+    if (!paper) return;
+    // Her own words are kept, so the next drafted message learns from them.
+    if (this.body().trim()) this.data.recordOwnEmail(paper.id, 'העבודה שלך נבדקה', this.body());
+    else this.data.setSubmissionStatus(paper.id, 'notes_sent');
   }
 }

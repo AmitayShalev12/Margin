@@ -2691,6 +2691,49 @@ export class DataStore {
     this.setSubmissionStatus(submissionId, 'notes_sent');
   }
 
+  /**
+   * A message she wrote herself and sent from her own mail.
+   *
+   * Kept with no drafted text behind it, which is what marks it as hers: her
+   * writing is what every later draft is modelled on, and a whole message in
+   * her own words is the clearest sample of how she writes to a student. Until
+   * this existed, writing from her own template taught the model nothing.
+   *
+   * `body` is her text as she wrote it, before the student's name, the list of
+   * stages and the link are filled in, so nothing about one student travels
+   * with it into another student's draft.
+   */
+  recordOwnEmail(submissionId: UUID, subject: string, body: string) {
+    const submission = this.submission(submissionId);
+    const text = body.trim();
+    if (!submission || !text) return;
+
+    const now = new Date().toISOString();
+    const roundId = this.roundFor(submissionId)?.id ?? null;
+    const existing = this.studentEmail(submissionId);
+
+    this.writeEmail({
+      id:
+        existing?.id ??
+        derivedId('student-email', `${submissionId}:${roundId ?? 'no-round'}`),
+      submission_id: submissionId,
+      student_id: submission.student_id,
+      round_id: roundId,
+      subject: subject.trim(),
+      body: text,
+      variants: [],
+      selected_variant_key: null,
+      ai_body: null,
+      edited_by_teacher: false,
+      status: 'sent',
+      sent_at: now,
+      error_message: null,
+      created_at: existing?.created_at ?? now,
+      updated_at: now,
+    });
+    this.setSubmissionStatus(submissionId, 'notes_sent');
+  }
+
   /** She changed her mind and does want to write one after all. */
   unskipStudentEmail(submissionId: UUID) {
     const existing = this.studentEmail(submissionId);

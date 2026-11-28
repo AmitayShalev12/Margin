@@ -1,6 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { DataStore } from '../../core/data/data-store';
+import { Tabs } from '../../core/tabs';
 import { DocxError, readDocxText } from '../../core/import/docx-comments';
 import { CourseMaterialKind, CourseRuleOrigin, RuleGroup } from '../../core/models';
 
@@ -55,12 +57,23 @@ interface KbSection {
 @Component({
   selector: 'app-course-rules',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CountPipe, CarryOver],
+  imports: [CountPipe, CarryOver, RouterLink],
   templateUrl: './course-rules.html',
   styleUrl: './course-rules.scss',
 })
 export class CourseRules {
   private readonly data = inject(DataStore);
+  private readonly tabs = inject(Tabs);
+
+  /**
+   * The one part on screen, from the address. Absent on the list of parts.
+   *
+   * The list used to be the whole screen: every group, the syllabus and the
+   * examples, folded and unfolded in one long page. Each part now opens in a
+   * tab of its own under the course, so two can be open at once and the list
+   * itself stays short.
+   */
+  readonly section = input<string>();
 
   protected readonly course = this.data.course;
   protected readonly assignment = this.data.assignment;
@@ -77,12 +90,6 @@ export class CourseRules {
   /** "Take rules from another course": open only when she asks. */
   protected readonly takingRules = signal(false);
 
-
-  private readonly sectionsOpen = signal<Record<string, boolean>>({
-    'rules-work': true,
-    'rules-ministry': true,
-    'rules-own': true,
-  });
 
   protected readonly sections = computed<KbSection[]>(() => {
     const rules = this.data.courseRules();
@@ -201,6 +208,12 @@ export class CourseRules {
     ];
   });
 
+  /** What the screen lists: every part, or the one that is open in this tab. */
+  protected readonly shown = computed(() => {
+    const only = this.section();
+    return only ? this.sections().filter((s) => s.id === only) : this.sections();
+  });
+
   // -- adding to the knowledge base -----------------------------------------
   //
   // Every one of these buttons used to do nothing at all: the markup had no
@@ -243,7 +256,6 @@ export class CourseRules {
     }
     this.newGroupOpen.set(false);
     this.groupError.set(null);
-    this.sectionsOpen.update((open) => ({ ...open, [`rules-${group.key}`]: true }));
   }
 
   /** Only an empty group, and never the last one. */
@@ -252,7 +264,10 @@ export class CourseRules {
   }
 
   protected removeGroup(key: string) {
+    const course = this.course();
     this.data.removeRuleGroup(key);
+    // Its tab goes with it, back to whatever is open beside it.
+    if (course && this.section()) this.tabs.close(`rules:${course.id}:rules-${key}`);
   }
 
   /** Which section's form is open. One at a time; they are all short. */
@@ -476,14 +491,6 @@ export class CourseRules {
     this.draftTitle.set('');
     this.addForAll.set(false);
     this.addError.set(null);
-  }
-
-  protected isOpen(id: string): boolean {
-    return this.sectionsOpen()[id] ?? false;
-  }
-
-  protected toggle(id: string) {
-    this.sectionsOpen.update((map) => ({ ...map, [id]: !map[id] }));
   }
 }
 

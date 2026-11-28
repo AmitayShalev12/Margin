@@ -447,3 +447,29 @@
 .take-rules-card {
   padding: var(--s-4);
 }
+
+// -- a part open in a tab of its own ------------------------------------------
+
+a.kb-head {
+  color: inherit;
+  text-decoration: none;
+}
+
+.kb-head svg.kb-go {
+  // Points onward, to where the part opens. Not the folding arrow it replaced.
+  transform: none;
+}
+
+.kb-head-open {
+  cursor: default;
+
+  .kb-title {
+    margin: 0;
+    font-size: inherit;
+  }
+}
+
+.kb-back {
+  align-self: flex-start;
+  margin-block-end: var(--s-3);
+}
