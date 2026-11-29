@@ -46,9 +46,13 @@ const STEPS = ['ההערות', 'התבנית', 'ההודעה', 'אישור וש�
         <section class="card pane">
           @switch (step()) {
             @case (0) {
-              <p class="sub-title">{{ approved().length }} הערות יעברו לתלמידה</p>
+              <p class="sub-title">
+                {{ approved().length === 1 ? 'הערה אחת תעבור לתלמידה' : approved().length + ' הערות יעברו לתלמידה' }}
+              </p>
               @if (pendingCount()) {
-                <p class="warn">{{ pendingCount() }} הערות עדיין ממתינות להחלטה שלך.</p>
+                <p class="warn">
+                  {{ pendingCount() === 1 ? 'הערה אחת עדיין ממתינה להחלטה שלך.' : pendingCount() + ' הערות עדיין ממתינות להחלטה שלך.' }}
+                </p>
               }
               <ul class="comments">
                 @for (comment of approved(); track comment.id) {
@@ -247,9 +251,14 @@ export class Approval {
   );
   protected readonly fileLink = computed(() => this.paper()?.drive_web_view_link ?? null);
 
-  private readonly comments = computed(() =>
-    this.data.annotations().filter((a) => a.submission_id === this.paper()?.id),
-  );
+  /** The notes of the round the paper stands at, not of every round it had. */
+  private readonly comments = computed(() => {
+    const paper = this.paper();
+    const round = paper && this.data.roundFor(paper.id)?.id;
+    return this.data
+      .annotations()
+      .filter((a) => a.submission_id === paper?.id && (!round || a.round_id === round));
+  });
   protected readonly approved = computed(() =>
     this.comments().filter((c) => c.status === 'accepted' || c.status === 'edited'),
   );

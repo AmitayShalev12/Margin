@@ -91,6 +91,17 @@ export class EmailGenerator {
    * at, for the same reason: a second pass must not be able to destroy work she
    * has done without saying so.
    */
+  /**
+   * Forgets what the last run said, for when she moves to another paper.
+   * A run in progress is left alone.
+   */
+  reset() {
+    if (this.isGenerating()) return;
+    this._phase.set('idle');
+    this._message.set(null);
+    this._detail.set(null);
+  }
+
   async generate(submissionId: UUID): Promise<StudentEmail | null> {
     if (this.isGenerating()) return null;
 

@@ -38,7 +38,7 @@ import { CardRow, gradeSheetText, scoreText, summarise } from '../../../core/pro
 
           <ul class="facts">
             <li><strong>{{ summary().handedIn }}</strong> הוגשו</li>
-            <li><strong>{{ summary().missing }}</strong> חסרים</li>
+            <li><strong>{{ summary().missing }}</strong> עוד לא הוגשו</li>
             <li>
               @if (summary().average !== null) {
                 ממוצע <strong>{{ summary().average }}</strong>

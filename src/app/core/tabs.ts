@@ -38,6 +38,25 @@ export interface AppTab {
   active: boolean;
   /** False for the course's own entry in its second row: it closes from the top row. */
   closable: boolean;
+  /**
+   * The address as a link needs it: the path, and what follows the `?` apart.
+   *
+   * Handed to a link whole, `/review/x?comment=y` is read as one path segment
+   * with a question mark in its name, which is no page at all: the tab led to
+   * the home screen, or opened a paper the app had never heard of.
+   */
+  path: string;
+  query: Record<string, string> | null;
+}
+
+/** An address split the way a link wants it. */
+export function linkOf(url: string): { path: string; query: Record<string, string> | null } {
+  const [beforeHash] = url.split('#');
+  const [path, search] = beforeHash.split('?');
+  if (!search) return { path, query: null };
+  const query: Record<string, string> = {};
+  for (const [key, value] of new URLSearchParams(search)) query[key] = value;
+  return { path, query };
 }
 
 const STORAGE_KEY = 'margin.tabs';
@@ -121,6 +140,7 @@ export class Tabs {
     }
     return top.map((tab) => ({
       ...tab,
+      ...linkOf(tab.url),
       active: tab.key === this.activeTop(),
       closable: true,
       ...this.describe(tab.key),
@@ -144,6 +164,7 @@ export class Tabs {
       {
         key: top,
         url: course?.url ?? `/courses/${top.slice('course:'.length)}`,
+        ...linkOf(course?.url ?? `/courses/${top.slice('course:'.length)}`),
         title: 'הקורס',
         icon: 'book' as IconName,
         active: this.activeKey() === top,
@@ -152,6 +173,7 @@ export class Tabs {
       ...children.map((tab) => ({
         key: tab.key,
         url: tab.url,
+        ...linkOf(tab.url),
         active: tab.key === this.activeKey(),
         closable: true,
         ...this.describe(tab.key),

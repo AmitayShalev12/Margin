@@ -510,6 +510,12 @@
   padding: 12px var(--s-4);
   // Clears the mobile tab bar; on desktop there isn't one.
   padding-block-end: calc(12px + var(--bottom-nav-h) + var(--safe-bottom));
+
+  // The assistant's round button sits in this corner on a wide screen. Left
+  // room for it, so it never lies on top of the one button she came here for.
+  @media (min-width: $bp-lg) {
+    padding-inline-end: calc(3.25rem + 2 * var(--s-4));
+  }
 }
 
 .action-inner {

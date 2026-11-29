@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 
 import { DataStore } from '../../../core/data/data-store';
 import { stationDetail, studentsByStage } from '../../../core/progress/stage-of';
+import { partsOf, phasesOf } from '../../../core/tasks/seminar-map';
 
 /**
  * The map of the work process: one box per station, an arrow to the next, and
@@ -26,8 +27,21 @@ import { stationDetail, studentsByStage } from '../../../core/progress/stage-of'
         <p class="hint">
           כל תלמידה מופיעה בתחנה האחרונה שהגישה. לחיצה על תחנה מראה מי הגישה אותה ומי עוד לא.
         </p>
-        <ol class="flow">
-          @for (stage of stages(); track stage.taskId ?? 'none') {
+        <!--
+          Under the three parts of the map she drew, when the stations are hers.
+          A course with stations of its own gets one part and no heading.
+        -->
+        @for (phase of phases(); track phase.title ?? $index) {
+        @if (phase.title) {
+          <div class="phase-head">
+            <h3 class="phase-title">{{ phase.title }}</h3>
+            @if (phase.note) {
+              <span class="phase-note">{{ phase.note }}</span>
+            }
+          </div>
+        }
+        <ol class="flow" [class.in-phase]="!!phase.title">
+          @for (stage of phase.stations; track stage.taskId ?? 'none') {
             <li
               class="stage"
               [class.is-empty]="!stage.students.length"
@@ -45,6 +59,16 @@ import { stationDetail, studentsByStage } from '../../../core/progress/stage-of'
                   <span class="stage-title">{{ stage.title }}</span>
                   <span class="stage-count">{{ stage.students.length }}</span>
                 </button>
+                @if (parts(stage.title); as inside) {
+                  @if (inside.length) {
+                    <!-- What the station is made of, as her map lists it under the box. -->
+                    <ul class="parts" aria-label="מה כלול בתחנה">
+                      @for (part of inside; track part) {
+                        <li class="part">{{ part }}</li>
+                      }
+                    </ul>
+                  }
+                }
               } @else {
                 <div class="stage-head">
                   <span class="stage-title">{{ stage.title }}</span>
@@ -65,6 +89,7 @@ import { stationDetail, studentsByStage } from '../../../core/progress/stage-of'
             </li>
           }
         </ol>
+        }
 
         @if (detail(); as d) {
           <div class="station" role="region" [attr.aria-label]="'תחנה ' + d.number + ': ' + d.title">
@@ -184,6 +209,13 @@ export class StageChart {
     if (!this.data.course() || !tasks.length) return [];
     return studentsByStage(tasks, this.students(), this.papers());
   });
+
+  /** The same stations, gathered under the parts of her map. */
+  protected readonly phases = computed(() => phasesOf(this.stages()));
+
+  protected parts(title: string): readonly string[] {
+    return partsOf(title);
+  }
 
   protected readonly detail = computed(() =>
     stationDetail(this.data.tasks(), this.students(), this.papers(), this.openId()),

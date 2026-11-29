@@ -279,7 +279,10 @@
 
     <div class="leave">
       @if (removing()) {
-        <span>להסיר את {{ s.full_name }} מהקורס, עם העבודות שלה בקורס? אי אפשר לבטל את זה.</span>
+        <span>
+          להסיר את {{ s.full_name }} מהקורס, עם העבודות שלה בקורס? אם היא לא לומדת בקורס אחר היא
+          תימחק לגמרי. אי אפשר לבטל את זה.
+        </span>
         <button type="button" class="btn btn-primary btn-sm" (click)="remove()">כן, להסיר</button>
         <button type="button" class="btn btn-plain btn-sm" (click)="removing.set(false)">ביטול</button>
       } @else {

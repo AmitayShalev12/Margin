@@ -40,9 +40,14 @@ export interface StudentRow {
   checked: number;
   latestId: UUID | null;
   /**
-   * Words in her latest paper, as the nearest honest answer to "how long is
-   * this". Null when the file has not been read — a Drive row can exist before
-   * its document has been fetched, and 0 would read as an empty paper.
+   * Papers of hers that no notes were drafted for yet, in the order of the
+   * stages. What "process the selected" works through.
+   */
+  unchecked: UUID[];
+  /**
+   * Words in all her papers together, as the nearest honest answer to "how
+   * much is there". Null when none has been read — a Drive row can exist
+   * before its document has been fetched, and 0 would read as an empty paper.
    */
   words: number | null;
   comments: number;
@@ -127,13 +132,22 @@ export class CourseStudents {
 
   protected async processSelected() {
     const picked = this.rows().filter((r) => this.selected().has(r.id));
-    const work = picked.filter((r) => r.latestId);
+    /**
+     * Every paper of theirs that has no notes yet, not one paper each.
+     *
+     * It used to take each student's most recently touched paper, which with a
+     * paper per stage was usually the one she had just finished and sent: that
+     * one was checked again and pulled back into review, and the papers still
+     * waiting were never reached.
+     */
+    const work = picked.flatMap((r) => r.unchecked.map((paperId) => ({ name: r.name, paperId })));
+    const idle = picked.filter((r) => !r.unchecked.length).length;
     this.stopRequested = false;
     this.queue.set({
       running: true,
       total: work.length,
       done: 0,
-      skipped: picked.length - work.length,
+      skipped: idle,
       current: '',
       failed: [],
     });
@@ -141,7 +155,7 @@ export class CourseStudents {
     for (const row of work) {
       if (this.stopRequested) break;
       this.queue.update((q) => ({ ...q, current: row.name }));
-      const result = await this.generator.generate(row.latestId!);
+      const result = await this.generator.generate(row.paperId);
       this.queue.update((q) => ({
         ...q,
         done: q.done + 1,
@@ -284,7 +298,20 @@ export class CourseStudents {
       const progress = progressOf(dated, handed, today, new Set(late.map((l) => l.taskId)));
       const latest = [...hers].sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0];
 
-      const mine = latest ? annotations.filter((a) => a.submission_id === latest.id) : [];
+      /**
+       * The notes on all her papers, each in the round it now stands at.
+       *
+       * This counted her latest paper alone. With a paper per stage that hid
+       * every other paper: a student with notes waiting on four stages read
+       * "10/10 decided", and the line above the list said nothing was waiting.
+       */
+      const rounds = new Map(hers.map((p) => [p.id, this.data.roundFor(p.id)?.id ?? null]));
+      const mine = annotations.filter(
+        (a) => rounds.has(a.submission_id) && a.round_id === rounds.get(a.submission_id),
+      );
+      const drafted = new Set(mine.map((a) => a.submission_id));
+      const place = new Map(tasks.map((t, index) => [t.id, index]));
+      const known = hers.filter((p) => p.word_count !== null && p.word_count !== undefined);
       /**
        * "Decided" is every comment she has ruled on, either way. Its share is
        * the honest answer to "עד איזה עמוד" — the drafting pass covers the
@@ -302,7 +329,11 @@ export class CourseStudents {
         files: hers.length,
         checked: hers.filter((s) => s.status === 'notes_sent' || s.status === 'finalized').length,
         latestId: latest?.id ?? null,
-        words: latest?.word_count ?? null,
+        unchecked: hers
+          .filter((p) => !drafted.has(p.id) && !!this.data.roundFor(p.id)?.document_blocks?.length)
+          .sort((a, b) => (place.get(a.assignment_id) ?? 0) - (place.get(b.assignment_id) ?? 0))
+          .map((p) => p.id),
+        words: known.length ? known.reduce((sum, p) => sum + (p.word_count ?? 0), 0) : null,
         comments: mine.length,
         decided,
         toFix: mine.filter((a) => a.status === 'accepted' || a.status === 'edited').length,

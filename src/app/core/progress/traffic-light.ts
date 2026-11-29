@@ -1,3 +1,4 @@
+import { localDay } from '../dates/hebrew-date';
 /**
  * Where a student stands against her course's deadlines.
  *
@@ -63,7 +64,7 @@ export function latePapers(
 ): LatePaper[] {
   return papers.flatMap((paper) => {
     const due = tasks.find((t) => t.id === paper.assignment_id)?.due;
-    const day = (paper.drive_created_at ?? paper.created_at).slice(0, 10);
+    const day = localDay(paper.drive_created_at ?? paper.created_at) ?? '';
     return due && day > due
       ? [
           {

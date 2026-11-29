@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal, effect, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { EmailGenerator, standsBehind } from '../../core/communication/email-generator';
@@ -80,6 +80,25 @@ export class Communication {
       sent: this.data.studentEmail(s.id)?.status === 'sent',
     })),
   );
+
+  /**
+   * Each paper starts clean, in its own course.
+   *
+   * The services that post notes and draft messages are one each for the whole
+   * app, so the last paper's outcome ("5 notes added", a failed draft, the
+   * list of notes that could not be placed) showed under the next student.
+   * And a paper reached from the home screen may belong to another course than
+   * the one last open, whose style the draft would then be written in.
+   */
+  private readonly fresh = effect(() => {
+    const paper = this.data.submission(this.picked() ?? this.submissionId());
+    const course = paper && this.data.assignmentById(paper.assignment_id)?.course_id;
+    untracked(() => {
+      this.poster.dismiss();
+      this.generator.reset();
+      if (course && this.data.course()?.id !== course) this.data.selectCourse(course);
+    });
+  });
 
   protected readonly submission = computed(() => {
     const id = this.picked() ?? this.submissionId();

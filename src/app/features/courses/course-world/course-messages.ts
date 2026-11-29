@@ -78,8 +78,11 @@ export class CourseMessages {
   private readonly data = inject(DataStore);
 
   protected readonly ready = computed(() =>
-    waitingFor(this.data.courseSubmissions(), this.data.annotations(), (id) =>
-      this.data.studentName(id),
+    waitingFor(
+      this.data.courseSubmissions(),
+      this.data.annotations(),
+      (id) => this.data.studentName(id),
+      (id) => this.data.roundFor(id)?.id,
     ).filter((item) => item.id.startsWith('send:')),
   );
 

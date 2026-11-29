@@ -6,7 +6,7 @@ import { DataStore } from './data/data-store';
 import { LocalRepository } from './data/local-repository';
 import { Repository } from './data/repository';
 import { SupabaseService } from './supabase/supabase';
-import { MAX_TABS, Tabs, tabKey } from './tabs';
+import { MAX_TABS, Tabs, linkOf, tabKey } from './tabs';
 
 /**
  * Open places as tabs, the way a browser keeps pages.
@@ -328,5 +328,28 @@ describe('what is open under a course', () => {
     tabs.visit(`/courses/${course.id}/student/${noa.id}`);
 
     expect(tabs.subTabs()[0]).toMatchObject({ title: 'הקורס', closable: false });
+  });
+});
+
+/** A tab is a link, and a link takes the path and the part after "?" apart. */
+describe('a tab whose address carries a question mark', () => {
+  it('splits the address, so the link leads where the page was', () => {
+    expect(linkOf('/review/abc?comment=n1&from=mail')).toEqual({
+      path: '/review/abc',
+      query: { comment: 'n1', from: 'mail' },
+    });
+    expect(linkOf('/courses/c1/students')).toEqual({ path: '/courses/c1/students', query: null });
+  });
+
+  it('keeps Hebrew in a search as it was typed', () => {
+    expect(linkOf('/students?q=%D7%A0%D7%95%D7%A2%D7%94').query).toEqual({ q: 'נועה' });
+  });
+
+  it('gives every tab its path and its query', () => {
+    const { tabs } = setup();
+
+    tabs.visit('/students?q=x');
+
+    expect(tabs.tabs()[0]).toMatchObject({ path: '/students', query: { q: 'x' } });
   });
 });

@@ -26,6 +26,8 @@ class FakeSupabase {
   signedIn = true;
   session = () => (this.signedIn ? ({ access_token: 'jwt' } as unknown) : null);
   calls: Call[] = [];
+  /** Every page asked for, in order. */
+  pages: { table: string; from: number; to: number }[] = [];
   /** Rows `select` hands back, keyed by table. */
   rows: Record<string, unknown[]> = {};
   /** Tables whose `update` should report matching no rows. */
@@ -33,10 +35,19 @@ class FakeSupabase {
 
   client = {
     from: (table: string) => ({
-      select: (_columns: string) => {
-        this.calls.push({ table, op: 'select' });
-        return Promise.resolve({ data: this.rows[table] ?? [], error: null });
-      },
+      select: (_columns: string) => ({
+        order: (_column: string) => ({
+          // One call per page, as the server sees it.
+          range: (from: number, to: number) => {
+            if (from === 0) this.calls.push({ table, op: 'select' });
+            this.pages.push({ table, from, to });
+            return Promise.resolve({
+              data: (this.rows[table] ?? []).slice(from, to + 1),
+              error: null,
+            });
+          },
+        }),
+      }),
       upsert: (row: unknown, options: { onConflict: string }) => {
         this.calls.push({ table, op: 'upsert', row, onConflict: options.onConflict });
         return Promise.resolve({ error: null });
@@ -246,5 +257,37 @@ describe('describeFailure', () => {
     expect(describeFailure('annotations', { message: 'permission denied' })).toBe(
       'annotations: permission denied',
     );
+  });
+});
+
+/**
+ * More than one page of rows.
+ *
+ * The server hands back a thousand rows and stops, with no error. A full class
+ * has several thousand notes, so anything past the first thousand would simply
+ * not be there after a reload.
+ */
+describe('loading a table longer than one page', () => {
+  it('asks for the next page until one comes back short, and keeps every row', async () => {
+    const supabase = new FakeSupabase();
+    supabase.rows['annotations'] = Array.from({ length: 2300 }, (_, i) => ({ id: `a${i}` }));
+    const repository = makeRepository(supabase);
+
+    const snapshot = await repository.load();
+
+    expect(snapshot.annotations).toHaveLength(2300);
+    expect(supabase.pages.filter((p) => p.table === 'annotations').map((p) => p.from)).toEqual([
+      0, 1000, 2000,
+    ]);
+  });
+
+  it('asks once for a table that fits in a page', async () => {
+    const supabase = new FakeSupabase();
+    supabase.rows['annotations'] = [{ id: 'a1' }];
+    const repository = makeRepository(supabase);
+
+    await repository.load();
+
+    expect(supabase.pages.filter((p) => p.table === 'annotations')).toHaveLength(1);
   });
 });

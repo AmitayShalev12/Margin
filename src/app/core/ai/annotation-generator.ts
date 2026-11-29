@@ -203,8 +203,23 @@ export class AnnotationGenerator {
    * stays null — the review screen holds them behind the restatement until the
    * teacher has read it once. Confirming is `confirmBatch()`.
    */
+  /** The paper the state above is about. */
+  private readonly subject = signal<UUID | null>(null);
+
+  /**
+   * The state as it concerns one paper: its own run, or nothing.
+   *
+   * There is one of this service for the whole app, so what the last run said
+   * stayed on screen when she moved to the next student: one paper's failure,
+   * spinner or "notes left out" count sat under another's name.
+   */
+  stateFor(submissionId: UUID): GenerationState {
+    return this.subject() === submissionId ? this._state() : IDLE;
+  }
+
   async generate(submissionId: UUID): Promise<{ created: number; discarded: number } | null> {
     if (this.isGenerating()) return null;
+    this.subject.set(submissionId);
 
     const submission = this.store.submission(submissionId);
     const round = this.store.roundFor(submissionId);
@@ -391,7 +406,10 @@ export class AnnotationGenerator {
     }
 
     // When everything that came back was a repeat, there is no new batch for
-    // her to read: what is on the screen stays exactly as she left it.
+    // her to read: what is on the screen stays exactly as she left it. Said in
+    // words, because a run that ends with nothing new and nothing said is a
+    // button that did not work.
+    const onlyRepeats = !annotations.length && repeated > 0;
     if (annotations.length) {
       this.store.replaceDraftedAnnotations(round.id, annotations);
       this.store.replaceRoundDocument(round.id, {
@@ -403,7 +421,9 @@ export class AnnotationGenerator {
 
     this._state.set({
       phase: 'idle',
-      message: null,
+      message: onlyRepeats
+        ? 'לא נמצא משהו חדש להעיר עליו: כל מה שעלה כבר הוכרע על ידך בעבודה הזו.'
+        : null,
       detail: null,
       discarded: rejected.length,
       // Null when the round was never up for scoring, so the screen can tell

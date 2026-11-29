@@ -1,4 +1,4 @@
-import { dualDateText } from '../dates/hebrew-date';
+import { dualDateText, localDay } from '../dates/hebrew-date';
 import { SubmissionStatus } from '../models';
 
 /**
@@ -107,7 +107,7 @@ export function submittedAt(iso: string | null | undefined): string | null {
   const when = new Date(iso);
   if (Number.isNaN(when.getTime())) return null;
 
-  const date = dualDateText(when.toISOString());
+  const date = dualDateText(localDay(iso));
 
   const time = new Intl.DateTimeFormat('he-IL', {
     hour: '2-digit',

@@ -25,6 +25,16 @@ export function waitingFor(
   papers: readonly Submission[],
   annotations: readonly Annotation[],
   nameOf: (studentId: string) => string,
+  /**
+   * The round each paper now stands at.
+   *
+   * A paper handed in again opens a new round, and the notes of the round
+   * before stay on record. Counted together, an unchecked second version read
+   * "the notes are ready to send" off the first one's approved notes, or
+   * "3 notes waiting" that the review screen, which shows the current round,
+   * then did not have.
+   */
+  roundOf?: (paperId: string) => string | null | undefined,
 ): WaitingItem[] {
   const newWork: WaitingItem[] = [];
   const toDecide: WaitingItem[] = [];
@@ -32,7 +42,10 @@ export function waitingFor(
 
   for (const paper of papers) {
     const name = nameOf(paper.student_id);
-    const comments = annotations.filter((a) => a.submission_id === paper.id);
+    const round = roundOf?.(paper.id);
+    const comments = annotations.filter(
+      (a) => a.submission_id === paper.id && (!round || a.round_id === round),
+    );
     const pending = comments.filter((a) => a.status === 'pending').length;
     const approved = comments.some((a) => a.status === 'accepted' || a.status === 'edited');
     const done = paper.status === 'notes_sent' || paper.status === 'finalized';

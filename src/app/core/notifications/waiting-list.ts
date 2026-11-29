@@ -39,6 +39,7 @@ export class WaitingList {
       this.data.submissions().filter((p) => ids.has(p.assignment_id)),
       this.data.annotations(),
       (id) => this.data.studentName(id),
+      (id) => this.data.roundFor(id)?.id,
     );
     return groupWaiting(items, tasks);
   });

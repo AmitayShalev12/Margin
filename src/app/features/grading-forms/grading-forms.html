@@ -150,7 +150,7 @@
           [attr.aria-selected]="s.id === submissionId()"
           (click)="select(s.id)"
         >
-          <span class="pick-name">{{ s.name }}</span>
+          <span class="pick-name">{{ s.name }}{{ s.stage ? ' · ' + s.stage : '' }}</span>
           @if (s.lines) {
             <span class="pick-count">{{ s.lines }}</span>
           }
@@ -580,10 +580,11 @@
             }
           </div>
 
-          @if (final(); as grade) {
+          <!-- Compared with null, not tested for truth: a final grade of 0 is a grade. -->
+          @if (final() !== null) {
             <p class="final-grade">
               <span class="final-label">ציון סופי</span>
-              <strong class="final-value">{{ grade }}</strong>
+              <strong class="final-value">{{ final() }}</strong>
             </p>
           } @else {
             <p class="final-missing">

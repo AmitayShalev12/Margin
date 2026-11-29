@@ -7,6 +7,7 @@ import {
   inject,
   input,
   signal,
+  untracked,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
@@ -226,6 +227,8 @@ export class Review {
    * thing anyone does twice.
    */
   readonly comment = input<string>();
+  /** Where the link came from, when it says: 'mail' for the message screen. */
+  readonly from = input<string>();
 
   /** Briefly marked after a jump, so the eye lands on the right sentence. */
   protected readonly found = signal<string | null>(null);
@@ -240,21 +243,60 @@ export class Review {
   /** Each paper opens at the top, not wherever the last one was scrolled to. */
   private readonly toTop = effect(() => {
     this.submissionId();
+    // Everything half-done on the last paper stays with it. The box for a note
+    // of her own mattered most: it kept the last paper's sentence, and saving
+    // it wrote a note onto this one, anchored to words that are not here.
     this.removed.set(null);
     this.approvingRest.set(false);
+    this.composing.set(null);
+    this.ownBody.set('');
+    this.selectionError.set(null);
+    this.cameFrom.set(null);
+    this.editingId.set(null);
+    this.tellingId.set(null);
+    this.toldSaved.set(false);
+    this.sheetId.set(null);
     queueMicrotask(() => {
       window.scrollTo({ top: 0 });
       document.getElementById('main')?.scrollTo({ top: 0 });
     });
   });
 
+  /**
+   * The note the address asked for, once it has been jumped to.
+   *
+   * A plain field and not the highlight: the highlight clears itself after a
+   * few seconds, and guarding on it made the page jump back to the sentence
+   * every time it did, for as long as she stayed.
+   */
+  private jumped: string | null = null;
+
   private readonly jump = effect(() => {
     const id = this.comment();
-    if (!id || this.found() === id) return;
+    if (!id || this.jumped === id) return;
     if (!this.live().some((a) => a.id === id)) return;
 
+    this.jumped = id;
     this.reveal(id);
   });
+
+  /**
+   * The course this paper belongs to becomes the course that is open.
+   *
+   * A paper opened from the waiting list on the home screen can belong to a
+   * course other than the one she was last in. The rules, the materials and
+   * her style examples all come from the open course, so that paper was
+   * checked by another course's rules, and what she said to the AI about a
+   * note was filed under it.
+   */
+  private readonly ownCourse = effect(() => {
+    const paper = this.data.submission(this.submissionId());
+    const course = paper && this.data.assignmentById(paper.assignment_id)?.course_id;
+    if (course && this.data.course()?.id !== course) untracked(() => this.data.selectCourse(course));
+  });
+
+  /** What the drafting run said about this paper, and no other. */
+  protected readonly gen = computed(() => this.generator.stateFor(this.submission().id));
 
   protected readonly roundNumber = computed(() => this.submission().current_round);
 
@@ -413,7 +455,7 @@ export class Review {
 
   protected readonly sendHint = computed(() => {
     const n = this.pendingCount();
-    if (n === 0) return 'כל ההערות מוכנות';
+    if (n === 0) return this.live().length ? 'כל ההערות מוכנות' : '';
     if (n === 1) return 'הערה אחת עדיין מחכה להחלטה';
     return `${n} הערות עדיין מחכות להחלטה`;
   });
@@ -491,7 +533,7 @@ export class Review {
    * record of where she came from — and going back to a form she never opened
    * would be a button that guesses.
    */
-  protected readonly fromGradingForm = computed(() => !!this.comment());
+  protected readonly fromGradingForm = computed(() => !!this.comment() && this.from() !== 'mail');
 
   /** Back to the comment card, wherever the page has scrolled to since. */
   protected backToComment() {
@@ -681,8 +723,11 @@ export class Review {
 
     this.tellingId.set(null);
     this.told.set('');
-    if (keep) this.sheetId.set(null);
-    else this.decide(id, 'dismissed');
+    if (keep) {
+      this.sheetId.set(null);
+      // Nothing was removed this time, whatever was removed before.
+      this.removed.set(null);
+    } else this.decide(id, 'dismissed');
     this.toldSaved.set(true);
   }
 

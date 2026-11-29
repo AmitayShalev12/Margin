@@ -523,7 +523,24 @@ export class SyncService {
         this.store.setStudentDriveAccount(studentId, owner);
       }
 
-      await this.ingest(file, new Set(), 'shared', assignment, studentId);
+      const result = await this.ingest(file, new Set(), 'shared', assignment, studentId);
+      /**
+       * Only a paper that was actually filed is a success.
+       *
+       * With several stages in the course and a file whose name names none of
+       * them, nothing is filed. This used to be reported as done all the same,
+       * and the screen then took the file off its list: she had attached it,
+       * it had vanished, and no paper had arrived.
+       */
+      if (result === 'no_task') {
+        return {
+          error:
+            'לא צירפתי את המסמך: שם הקובץ לא אומר לאיזו משימה הוא שייך. צריך להוסיף לשם הקובץ בדרייב את שם המשימה, למשל "הצעת המחקר", ואז לצרף שוב.',
+        };
+      }
+      if (result !== 'created' && result !== 'updated' && result !== 'unchanged') {
+        return { error: 'לא הצלחתי לצרף את המסמך לתלמידה.' };
+      }
       this.store.setSyncState({ last_synced_at: new Date().toISOString(), message: null });
       return { error: null };
     } catch (error) {

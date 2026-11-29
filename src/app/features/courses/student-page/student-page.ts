@@ -127,7 +127,11 @@ export class StudentPage {
           'לא מצאתי קבצים בתיקייה. ייתכן שהיא ריקה, או שהחשבון שמחובר לדרייב לא רואה את מה שבתוכה.',
         );
       } else {
-        this.syncMessage.set(`נמצאו ${report.files.length} קבצים בתיקייה שלה:`);
+        this.syncMessage.set(
+          report.files.length === 1
+            ? 'נמצא קובץ אחד בתיקייה שלה:'
+            : `נמצאו ${report.files.length} קבצים בתיקייה שלה:`,
+        );
       }
     } finally {
       this.syncing.set(false);
@@ -180,7 +184,11 @@ export class StudentPage {
 
     return this.papers().map((paper) => {
       const task = tasks.find((t) => t.id === paper.assignment_id);
-      const mine = annotations.filter((a) => a.submission_id === paper.id);
+      // The round the paper stands at: the one the review screen opens on.
+      const round = this.data.roundFor(paper.id)?.id;
+      const mine = annotations.filter(
+        (a) => a.submission_id === paper.id && (!round || a.round_id === round),
+      );
       const pending = mine.filter((a) => a.status === 'pending').length;
       const lateOne = late.find((l) => l.taskId === paper.assignment_id);
       return {

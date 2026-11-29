@@ -61,6 +61,34 @@ const CODE_NOTES: Record<string, string> = {
  * only `message` discarded it, and that is precisely the sentence that would
  * have told this project's recurring bug apart from a permissions problem.
  */
+/** How many rows one request asks for. The server's own ceiling is the same. */
+export const LOAD_PAGE = 1000;
+
+/**
+ * Every row of a table, asked for a page at a time.
+ *
+ * A plain select stops at the server's row limit, a thousand, and says nothing
+ * about the rest. One full class is past that: twenty students, sixteen
+ * stages and a handful of notes on each is several thousand notes. She would
+ * have reloaded the page and found notes, scores and form lines gone from the
+ * screen, with no error, and the next save would have been made on top of a
+ * partial picture.
+ */
+export async function everyRow(
+  page: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: unknown[] | null; error: PostgrestFailure | null }>,
+): Promise<{ data: unknown[]; error: PostgrestFailure | null }> {
+  const rows: unknown[] = [];
+  for (let from = 0; ; from += LOAD_PAGE) {
+    const { data, error } = await page(from, from + LOAD_PAGE - 1);
+    if (error) return { data: rows, error };
+    rows.push(...(data ?? []));
+    if ((data?.length ?? 0) < LOAD_PAGE) return { data: rows, error: null };
+  }
+}
+
 export function describeFailure(table: string, error: PostgrestFailure): string {
   const note = error.code ? CODE_NOTES[error.code] : undefined;
 
@@ -101,6 +129,10 @@ export class SupabaseRepository extends Repository {
     this.requireSession();
     const client = this.supabase.client;
 
+    // Ordered by id so the pages cannot overlap or skip while rows are added.
+    const all = (table: string) =>
+      everyRow((from, to) => client.from(table).select('*').order('id').range(from, to));
+
     // RLS scopes all of these to the signed-in teacher; there is no filtering
     // to do here beyond asking.
     const [
@@ -124,25 +156,25 @@ export class SupabaseRepository extends Repository {
       messageTemplates,
       assistantConversations,
     ] = await Promise.all([
-      client.from(TABLES.submissions).select('*'),
-      client.from(TABLES.submissionRounds).select('*'),
-      client.from(TABLES.annotations).select('*'),
-      client.from(TABLES.courses).select('*'),
-      client.from(TABLES.assignments).select('*'),
-      client.from(TABLES.learningFeedbackLogs).select('*'),
-      client.from(TABLES.teacherStyleExamples).select('*'),
-      client.from(TABLES.students).select('*'),
-      client.from(TABLES.gradingFormCategories).select('*'),
-      client.from(TABLES.criterionScores).select('*'),
-      client.from(TABLES.gradingFormEntries).select('*'),
-      client.from(TABLES.studentGradingForms).select('*'),
-      client.from(TABLES.studentEmails).select('*'),
-      client.from(TABLES.reliabilityChecks).select('*'),
-      client.from(TABLES.courseRules).select('*'),
-      client.from(TABLES.courseMaterials).select('*'),
-      client.from(TABLES.courseStudents).select('*'),
-      client.from(TABLES.messageTemplates).select('*'),
-      client.from(TABLES.assistantConversations).select('*'),
+      all(TABLES.submissions),
+      all(TABLES.submissionRounds),
+      all(TABLES.annotations),
+      all(TABLES.courses),
+      all(TABLES.assignments),
+      all(TABLES.learningFeedbackLogs),
+      all(TABLES.teacherStyleExamples),
+      all(TABLES.students),
+      all(TABLES.gradingFormCategories),
+      all(TABLES.criterionScores),
+      all(TABLES.gradingFormEntries),
+      all(TABLES.studentGradingForms),
+      all(TABLES.studentEmails),
+      all(TABLES.reliabilityChecks),
+      all(TABLES.courseRules),
+      all(TABLES.courseMaterials),
+      all(TABLES.courseStudents),
+      all(TABLES.messageTemplates),
+      all(TABLES.assistantConversations),
     ]);
 
     // Paired with their tables, so a failed load names the query that failed.

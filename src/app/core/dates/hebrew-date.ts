@@ -63,6 +63,24 @@ export function dayOf(value: string | null | undefined): string | null {
   return match && isRealDay(match[0]) ? match[0] : null;
 }
 
+/**
+ * The calendar day of a moment, where she is.
+ *
+ * A timestamp is stored in UTC, and cutting its first ten characters gives the
+ * day in London. A paper handed in at 00:30 here is still "yesterday" there:
+ * it showed the wrong date beside the right time, and a paper that came in an
+ * hour or two after a midnight deadline was not counted as late.
+ */
+export function localDay(value: string | null | undefined): string | null {
+  if (!value) return null;
+  // A plain date has no clock to move it.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return dayOf(value);
+  const when = new Date(value);
+  if (Number.isNaN(when.getTime())) return dayOf(value);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${when.getFullYear()}-${two(when.getMonth() + 1)}-${two(when.getDate())}`;
+}
+
 export function isRealDay(iso: string): boolean {
   const date = new Date(`${iso}T12:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === iso;

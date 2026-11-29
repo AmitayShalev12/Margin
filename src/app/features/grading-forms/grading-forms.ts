@@ -174,6 +174,8 @@ export class GradingForms {
     this.data.courseSubmissions().map((s) => ({
       id: s.id,
       name: this.data.studentName(s.student_id),
+      // A student has a paper per stage: the name alone does not say which form.
+      stage: this.data.assignmentById(s.assignment_id)?.title ?? '',
       lines: this.data.gradingEntries().filter((e) => e.submission_id === s.id).length,
     })),
   );

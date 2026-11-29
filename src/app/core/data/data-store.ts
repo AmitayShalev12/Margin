@@ -2879,8 +2879,11 @@ export class DataStore {
     // the fallback heading, on a form that still looked complete.
     const blocksFor = (roundId: UUID) =>
       this._rounds().find((r) => r.id === roundId)?.document_blocks ?? [];
+    // Lines she typed onto the form herself. A line that came from a note of
+    // her own is rebuilt from that note like any other; carried through as
+    // well, it was added again on every rebuild and stayed after the note went.
     const mine = this._gradingEntries().filter(
-      (e) => e.submission_id === submissionId && e.origin === 'teacher',
+      (e) => e.submission_id === submissionId && e.origin === 'teacher' && !e.annotation_id,
     );
 
     const next = buildEntries(submissionId, this._annotations(), blocksFor, categories, mine);

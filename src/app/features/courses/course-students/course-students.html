@@ -73,8 +73,10 @@
     <div class="card bulk" role="group" aria-label="הסרת תלמידות">
       @if (asking()) {
         <p class="bulk-ask">
-          להסיר {{ selected().size }} תלמידות מהקורס הזה, עם העבודות שלהן בקורס? תלמידה שלא לומדת בקורס
-          אחר תימחק לגמרי. אי אפשר לבטל את זה.
+          להסיר
+          {{ selected().size | count: 'תלמידה אחת' : '# תלמידות' : 'שתי תלמידות' }}
+          מהקורס הזה, עם העבודות שלהן בקורס? תלמידה שלא לומדת בקורס אחר תימחק לגמרי. אי אפשר לבטל את
+          זה.
         </p>
         <button type="button" class="btn btn-primary btn-sm" (click)="removeSelected()">כן, להסיר</button>
         <button type="button" class="btn btn-plain btn-sm" (click)="asking.set(false)">ביטול</button>
@@ -86,7 +88,7 @@
           [disabled]="queue().running"
           (click)="processSelected()"
         >
-          עיבוד העבודות של הנבחרות
+          בדיקת העבודות שעוד לא נבדקו
         </button>
         <button type="button" class="btn btn-ghost btn-sm" (click)="asking.set(true)">הסרת הנבחרות</button>
       }
@@ -107,7 +109,8 @@
         <p class="queue-line">
           עובדו {{ queue().done - queue().failed.length }} מתוך {{ queue().total }}.
           @if (queue().skipped) {
-            {{ queue().skipped }} בלי עבודה לעבד.
+            {{ queue().skipped | count: 'לתלמידה אחת' : 'ל־# תלמידות' : 'לשתי תלמידות' }} אין עבודה שמחכה
+            לבדיקה.
           }
         </p>
         @for (failure of queue().failed; track failure) {

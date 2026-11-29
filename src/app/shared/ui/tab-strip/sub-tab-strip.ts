@@ -26,7 +26,8 @@ import { Icon } from '../icon/icon';
           <div class="tab" [class.is-active]="tab.active">
             <a
               class="tab-link"
-              [routerLink]="tab.url"
+              [routerLink]="tab.path"
+              [queryParams]="tab.query"
               [attr.aria-current]="tab.active ? 'page' : null"
               [title]="tab.title"
             >

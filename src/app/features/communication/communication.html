@@ -41,7 +41,7 @@
       <ng-container *ngTemplateOutlet="postCard" />
 
       <details class="source">
-        <summary>{{ comments().length }} ההערות שאישרת</summary>
+        <summary>{{ comments().length === 1 ? 'ההערה שאישרת' : comments().length + ' ההערות שאישרת' }}</summary>
         <ul class="lines">
           @for (c of comments(); track c.id) {
             <li class="line">
@@ -50,7 +50,7 @@
               <a
                 class="btn btn-plain btn-sm to-comment"
                 [routerLink]="['/review', submission()!.id]"
-                [queryParams]="{ comment: c.id }"
+                [queryParams]="{ comment: c.id, from: 'mail' }"
               >
                 למקום בעבודה
               </a>
@@ -238,7 +238,9 @@
       }
 
       <details class="source">
-        <summary>{{ comments().length }} ההערות שהמייל נכתב מתוכן</summary>
+        <summary>
+          {{ comments().length === 1 ? 'ההערה שהמייל נכתב ממנה' : comments().length + ' ההערות שהמייל נכתב מתוכן' }}
+        </summary>
         <ul class="lines">
           @for (c of comments(); track c.id) {
             <li class="line">
@@ -247,7 +249,7 @@
               <a
                 class="btn btn-plain btn-sm to-comment"
                 [routerLink]="['/review', submission()!.id]"
-                [queryParams]="{ comment: c.id }"
+                [queryParams]="{ comment: c.id, from: 'mail' }"
               >
                 למקום בעבודה
               </a>
@@ -302,9 +304,8 @@
       </button>
     } @else {
       <p class="post-note">
-        ההערות נוספות בצד המסמך בשם החשבון שלך, ולצד כל משפט שהערתי עליו נוסף סימון קטן וממוספר בצבע
-        הקטגוריה — כי גוגל לא מאפשרת להצמיד הערה למשפט. חוץ מהסימונים האלה, שאפשר להסיר בכל רגע, שום
-        מילה בעבודה לא משתנה.
+        ההערות נוספות בצד המסמך בשם החשבון שלך, במילים שלך בלבד. שום מילה בעבודה של התלמידה לא
+        משתנה.
       </p>
       <div class="send-actions">
         <button

@@ -4,6 +4,7 @@ import { DataStore } from '../../../core/data/data-store';
 import { countsTowardGrade } from '../../../core/grading/entries';
 import { AnnotationKind } from '../../../core/models';
 import { KIND_LABEL, kindClass } from '../../../core/presentation/annotation-kind';
+import { count } from '../../../core/presentation/count';
 
 /**
  * What the whole class gets wrong most, by the kind of note she kept.
@@ -29,7 +30,7 @@ import { KIND_LABEL, kindClass } from '../../../core/presentation/annotation-kin
               <span class="bar-track" aria-hidden="true">
                 <span class="bar-fill" [style.inline-size.%]="row.share"></span>
               </span>
-              <span class="bar-count">{{ row.count }} הערות, אצל {{ row.students }} תלמידות</span>
+              <span class="bar-count">{{ row.text }}</span>
             </li>
           }
         </ul>
@@ -109,6 +110,10 @@ export class CommonNotes {
         class: kindClass(kind),
         count: entry.count,
         students: entry.students.size,
+        text: `${count(entry.count, { one: 'הערה אחת', two: 'שתי הערות', many: '# הערות' })}, אצל ${count(
+          entry.students.size,
+          { one: 'תלמידה אחת', two: 'שתי תלמידות', many: '# תלמידות' },
+        )}`,
         share: most ? Math.round((entry.count / most) * 100) : 0,
       }));
   });

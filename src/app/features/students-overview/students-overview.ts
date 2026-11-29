@@ -92,7 +92,7 @@ interface Cell {
           <section class="card bulk" role="group" aria-label="מחיקת תלמידות">
             @if (asking()) {
               <p class="ask">
-                למחוק {{ selected().size }} תלמידות מכל הקורסים ומכל השנים, עם כל העבודות שלהן? אי אפשר
+                למחוק {{ selected().size === 1 ? 'תלמידה אחת' : selected().size + ' תלמידות' }} מכל הקורסים ומכל השנים, עם כל העבודות שלהן? אי אפשר
                 לבטל את זה.
               </p>
               <button type="button" class="btn btn-primary btn-sm" (click)="deleteSelected()">

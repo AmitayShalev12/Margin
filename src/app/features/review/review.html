@@ -140,10 +140,10 @@
           </div>
         }
 
-        @if (generator.state().discarded) {
+        @if (gen().discarded) {
           <p class="batch-note">
             {{
-              generator.state().discarded
+              gen().discarded
                 | count
                   : 'הערה אחת לא נקשרה למקום מדויק בטקסט והושמטה.'
                   : '# הערות לא נקשרו למקום מדויק בטקסט והושמטו.'
@@ -172,7 +172,9 @@
     <!-- For her to judge. Nothing changes because of a flag. -->
     @if (flags().length) {
       <details class="card flags">
-        <summary>{{ flags().length }} דברים שכדאי להסתכל עליהם</summary>
+        <summary>
+          {{ flags().length | count: 'דבר אחד שכדאי להסתכל עליו' : '# דברים שכדאי להסתכל עליהם' : 'שני דברים שכדאי להסתכל עליהם' }}
+        </summary>
         <ul>
           @for (flag of flags(); track flag.id) {
             <li>{{ flag.text }}</li>
@@ -457,13 +459,13 @@
 
     @if (!hasComments()) {
       <div class="no-comments">
-        @if (generator.isGenerating()) {
+        @if (gen().phase === 'generating') {
           <!--
             A ninety-second wait with nothing moving reads as a frozen page,
             and the honest response to a frozen page is to reload — which
             throws the run away.
           -->
-          @if (generator.state().progress; as progress) {
+          @if (gen().progress; as progress) {
             <!-- A long paper is read in parts, and she sees which one. -->
             <app-working
               [label]="'קוראת את העבודה: חלק ' + progress.part + ' מתוך ' + progress.total"
@@ -479,10 +481,10 @@
           <p class="hint">
             אין עדיין הערות על העבודה הזו. אנסח טיוטה ראשונה בסגנון שלך, ואת תעברי עליה.
           </p>
-          @if (generator.state().message) {
+          @if (gen().message) {
             <p class="gen-error anim-rise">
-              {{ generator.state().message }}
-              @if (generator.state().detail; as detail) {
+              {{ gen().message }}
+              @if (gen().detail; as detail) {
                 <!-- The raw line. It is what tells a deploy apart from a model. -->
                 <span class="raw" dir="ltr">{{ detail }}</span>
               }

@@ -356,3 +356,55 @@ describe('how the row counts files', () => {
     expect(rollup.textContent).toContain('מתוכם');
   });
 });
+
+/**
+ * A student has a paper per stage.
+ *
+ * The row was written when she had one, and read its numbers off whichever
+ * paper was touched last. With notes waiting on other stages it said
+ * everything was decided, and "check the selected" ran on the paper she had
+ * just finished instead of the ones still waiting.
+ */
+describe('a student with papers on more than one stage', () => {
+  function withSecondPaper() {
+    const made = make();
+    const { store, fixture, component } = made;
+    const row = component.rows().find((r) => r.comments > 0)!;
+    const second = store.addTask('שלב שני', null)!;
+    const paper = store.addUploadedSubmission({
+      studentId: row.id,
+      title: null,
+      blocks: [{ id: 'b1', index: 0, type: 'paragraph', text: 'פסקה אחת של העבודה השנייה.' }],
+      text: 'פסקה אחת של העבודה השנייה.',
+      fileName: 'second.docx',
+      assignmentId: second.id,
+    })!;
+    fixture.detectChanges();
+    return { ...made, before: row, paper };
+  }
+
+  it('lists a paper with no notes yet as one still to check', () => {
+    const { component, before, paper } = withSecondPaper();
+
+    const row = component.rows().find((r) => r.id === before.id) as unknown as { unchecked: string[] };
+
+    expect(row.unchecked).toEqual([paper.id]);
+  });
+
+  it('counts the notes on every paper of hers, not only the latest', () => {
+    const { store, fixture, component, before, paper } = withSecondPaper();
+    const round = store.roundFor(paper.id)!;
+    store.addOwnAnnotation({
+      submissionId: paper.id,
+      roundId: round.id,
+      anchor: { block_id: 'b1', block_index: 0, start: 0, end: 5, quote: 'פסקה' },
+      kind: 'content',
+      body: 'להרחיב.',
+    } as never);
+    fixture.detectChanges();
+
+    const row = component.rows().find((r) => r.id === before.id)!;
+
+    expect(row.comments).toBe(before.comments + 1);
+  });
+});
