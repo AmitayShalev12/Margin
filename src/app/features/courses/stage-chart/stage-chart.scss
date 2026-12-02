@@ -259,3 +259,75 @@
   font-size: var(--fs-xs);
   color: var(--c-ink-2);
 }
+
+// -- editing a station --------------------------------------------------------
+
+.station-edit {
+  display: grid;
+  gap: var(--s-3);
+  margin-block-end: var(--s-4);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-md);
+  background: var(--c-surface-sunk);
+}
+
+.edit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+
+  .control {
+    flex: 1 1 14rem;
+    max-inline-size: 24rem;
+  }
+}
+
+.edit-label {
+  min-inline-size: 7.5rem;
+  font-weight: 600;
+  color: var(--c-ink-2);
+}
+
+.edit-details {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.detail-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.detail {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  padding-block: var(--s-1);
+  padding-inline: var(--s-3) var(--s-1);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-full);
+  background: var(--c-surface);
+}
+
+.detail-remove {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border: 0;
+  border-radius: var(--r-full);
+  background: transparent;
+  color: var(--c-ink-3);
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--c-surface);
+    color: var(--c-danger);
+  }
+}

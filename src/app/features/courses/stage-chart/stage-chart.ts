@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 
 import { DataStore } from '../../../core/data/data-store';
 import { stationDetail, studentsByStage } from '../../../core/progress/stage-of';
-import { partsOf, phasesOf } from '../../../core/tasks/seminar-map';
+import { detailsOf, phasesOf } from '../../../core/tasks/seminar-map';
 
 /**
  * The map of the work process: one box per station, an arrow to the next, and
@@ -59,7 +59,7 @@ import { partsOf, phasesOf } from '../../../core/tasks/seminar-map';
                   <span class="stage-title">{{ stage.title }}</span>
                   <span class="stage-count">{{ stage.students.length }}</span>
                 </button>
-                @if (parts(stage.title); as inside) {
+                @if (parts(id); as inside) {
                   @if (inside.length) {
                     <!-- What the station is made of, as her map lists it under the box. -->
                     <ul class="parts" aria-label="מה כלול בתחנה">
@@ -96,6 +96,87 @@ import { partsOf, phasesOf } from '../../../core/tasks/seminar-map';
             <div class="station-head">
               <h3 class="station-title">תחנה {{ d.number }}: {{ d.title }}</h3>
               <button type="button" class="btn btn-plain btn-sm" (click)="openId.set(null)">סגירה</button>
+            </div>
+
+            <!--
+              Her map, hers to change: the name, the place in the order, and
+              what the station is made of. She asked for all of it, with
+              adding and removing.
+            -->
+            <div class="station-edit">
+              <form class="edit-row" (submit)="$event.preventDefault(); rename(d.taskId)">
+                <label class="edit-label" for="station-name">שם התחנה</label>
+                <input
+                  id="station-name"
+                  class="control"
+                  type="text"
+                  [value]="nameDraft() ?? d.title"
+                  (input)="nameDraft.set($any($event.target).value)"
+                />
+                @if (nameDraft() !== null && nameDraft() !== d.title) {
+                  <button type="submit" class="btn btn-primary btn-sm" [disabled]="!nameDraft()?.trim()">
+                    שמירת השם
+                  </button>
+                }
+              </form>
+
+              <div class="edit-row">
+                <span class="edit-label">המקום בתהליך</span>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm"
+                  [disabled]="d.number <= 1"
+                  (click)="move(d.taskId, -1)"
+                >
+                  להקדים תחנה אחת
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm"
+                  [disabled]="d.number >= taskCount()"
+                  (click)="move(d.taskId, 1)"
+                >
+                  לאחר תחנה אחת
+                </button>
+              </div>
+
+              <div class="edit-details">
+                <span class="edit-label">מה כלול בתחנה</span>
+                @if (parts(d.taskId); as inside) {
+                  @if (inside.length) {
+                    <ul class="detail-list">
+                      @for (part of inside; track $index) {
+                        <li class="detail">
+                          <span>{{ part }}</span>
+                          <button
+                            type="button"
+                            class="detail-remove"
+                            [attr.aria-label]="'להסיר את ' + part"
+                            (click)="removeDetail(d.taskId, $index)"
+                          >
+                            ✕
+                          </button>
+                        </li>
+                      }
+                    </ul>
+                  } @else {
+                    <p class="hint">עוד לא כתוב מה כלול בתחנה.</p>
+                  }
+                }
+                <form class="edit-row" (submit)="$event.preventDefault(); addDetail(d.taskId)">
+                  <input
+                    class="control"
+                    type="text"
+                    placeholder="למשל: כלי המחקר"
+                    aria-label="פרט חדש בתחנה"
+                    [value]="detailDraft()"
+                    (input)="detailDraft.set($any($event.target).value)"
+                  />
+                  <button type="submit" class="btn btn-ghost btn-sm" [disabled]="!detailDraft().trim()">
+                    + הוספה
+                  </button>
+                </form>
+              </div>
             </div>
 
             <div class="station-lists">
@@ -176,7 +257,7 @@ import { partsOf, phasesOf } from '../../../core/tasks/seminar-map';
           <button type="button" class="btn btn-ghost btn-sm" (click)="startAdding()">
             + הוספת תחנה בסוף התהליך
           </button>
-          <span class="hint">שמות, מועדים ומחוון לכל תחנה נקבעים ברשימה שלמטה.</span>
+          <span class="hint">לשינוי שם, מקום או פרטים: ללחוץ על התחנה. מועדים ומחוון ברשימה שלמטה.</span>
         }
       </div>
     </section>
@@ -213,8 +294,37 @@ export class StageChart {
   /** The same stations, gathered under the parts of her map. */
   protected readonly phases = computed(() => phasesOf(this.stages()));
 
-  protected parts(title: string): readonly string[] {
-    return partsOf(title);
+  protected readonly taskCount = computed(() => this.data.tasks().length);
+  protected readonly nameDraft = signal<string | null>(null);
+  protected readonly detailDraft = signal('');
+
+  /** What a station is made of: hers when she wrote it, otherwise her map's. */
+  protected parts(taskId: string): readonly string[] {
+    const task = this.data.tasks().find((t) => t.id === taskId);
+    return task ? detailsOf(task) : [];
+  }
+
+  protected rename(taskId: string) {
+    const name = this.nameDraft()?.trim();
+    if (name && this.data.updateTask(taskId, { title: name })) this.nameDraft.set(null);
+  }
+
+  protected move(taskId: string, step: -1 | 1) {
+    this.data.moveTask(taskId, step);
+  }
+
+  protected addDetail(taskId: string) {
+    const text = this.detailDraft().trim();
+    if (!text) return;
+    this.data.setTaskDetails(taskId, [...this.parts(taskId), text]);
+    this.detailDraft.set('');
+  }
+
+  protected removeDetail(taskId: string, index: number) {
+    this.data.setTaskDetails(
+      taskId,
+      this.parts(taskId).filter((_, i) => i !== index),
+    );
   }
 
   protected readonly detail = computed(() =>
@@ -224,6 +334,8 @@ export class StageChart {
   protected open(taskId: string) {
     this.openId.update((current) => (current === taskId ? null : taskId));
     this.removing.set(false);
+    this.nameDraft.set(null);
+    this.detailDraft.set('');
   }
 
   protected remove(taskId: string) {

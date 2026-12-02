@@ -7,6 +7,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 
 import { buildCategories } from '../grading/categories';
 import { proposedRubricFor } from '../grading/stage-rubrics';
+import { SEMINAR_STAGES, isSeminarStage, mapGap, sameStage } from '../tasks/seminar-map';
 import { buildEntries } from '../grading/entries';
 import { normaliseName } from '../drive/file-name';
 import { newId, derivedId } from '../ids';
@@ -1468,6 +1469,94 @@ export class DataStore {
     this._assignments.update((list) => list.map((a) => (a.id === id ? written : a)));
     this.persist(() => this.repository.saveAssignment(written));
     return true;
+  }
+
+  /**
+   * Moves a station one place earlier (-1) or later (+1) in the process.
+   * Every station of the course is renumbered, so the order is whole again
+   * even where it was stored with gaps or ties.
+   */
+  moveTask(id: UUID, step: -1 | 1): boolean {
+    const tasks = [...this.tasks()];
+    const from = tasks.findIndex((t) => t.id === id);
+    const to = from + step;
+    if (from < 0 || to < 0 || to >= tasks.length) return false;
+    [tasks[from], tasks[to]] = [tasks[to], tasks[from]];
+    this.writeTaskOrder(tasks.map((t) => t.id));
+    return true;
+  }
+
+  /** Stores the course's stations in this order; stations not named keep their place after them. */
+  private writeTaskOrder(ids: readonly UUID[]) {
+    const course = this._course();
+    if (!course) return;
+    const rest = this.tasks()
+      .map((t) => t.id)
+      .filter((id) => !ids.includes(id));
+    const order = new Map([...ids, ...rest].map((id, index) => [id, index]));
+    const now = new Date().toISOString();
+    const changed: Assignment[] = [];
+    this._assignments.update((list) =>
+      list.map((a) => {
+        const index = order.get(a.id);
+        if (index === undefined || a.course_id !== course.id || a.sort_order === index) return a;
+        const written = { ...a, sort_order: index, updated_at: now };
+        changed.push(written);
+        return written;
+      }),
+    );
+    for (const task of changed) this.persist(() => this.repository.saveAssignment(task));
+  }
+
+  /**
+   * What a station is made of, as she lists it under its box. Stored one per
+   * line in the task's brief, which also tells the AI what the stage is.
+   * An empty list is kept as "nothing", not as "the map's default".
+   */
+  setTaskDetails(id: UUID, details: readonly string[]): boolean {
+    const task = this.assignmentById(id);
+    if (!task) return false;
+    const written: Assignment = {
+      ...task,
+      brief: details.map((d) => d.trim()).filter(Boolean).join('\n'),
+      updated_at: new Date().toISOString(),
+    };
+    this._assignments.update((list) => list.map((a) => (a.id === id ? written : a)));
+    this.persist(() => this.repository.saveAssignment(written));
+    return true;
+  }
+
+  /**
+   * Brings the stages of her map into a course that already has stations.
+   *
+   * `belongsTo` says, for a station of the course's own, which stage of the
+   * map it is: that station takes the stage's name and keeps its papers. The
+   * stages still missing are added. Stations that are not on the map, have no
+   * papers and were not matched are removed; ones with papers stay, after
+   * the map. Then the stations are put in the map's order. Returns how many
+   * stages were added.
+   */
+  applySeminarMap(belongsTo: ReadonlyMap<UUID, string>): number {
+    const course = this._course();
+    if (!course) return 0;
+
+    for (const [taskId, stage] of belongsTo) {
+      if (!stage || mapGap(this.tasks()).missing.every((m) => m !== stage)) continue;
+      this.updateTask(taskId, { title: stage });
+    }
+
+    const { missing, extra } = mapGap(this.tasks());
+    for (const task of extra) {
+      if (!this._submissions().some((p) => p.assignment_id === task.id)) this.deleteTask(task.id);
+    }
+    for (const stage of missing) this.createAssignment(stage, null);
+
+    const tasks = this.tasks();
+    const ordered = SEMINAR_STAGES.map((stage) => tasks.find((t) => isSeminarStage(t.title) && sameStage(t.title, stage)))
+      .filter((t): t is Assignment => !!t)
+      .map((t) => t.id);
+    this.writeTaskOrder(ordered);
+    return missing.length;
   }
 
   /** Refused while it has papers: deleting would take students' work with it. */

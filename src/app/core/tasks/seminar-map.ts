@@ -85,3 +85,36 @@ export function partsOf(title: string): readonly string[] {
   const key = Object.keys(SEMINAR_PARTS).find((name) => plain(name) === plain(title));
   return key ? SEMINAR_PARTS[key] : [];
 }
+
+/** True when a station's name is one of the stages in her map. */
+export function isSeminarStage(title: string): boolean {
+  return SEMINAR_STAGES.some((stage) => plain(stage) === plain(title));
+}
+
+/**
+ * How far a course's stations are from her map: the stages it lacks, and the
+ * stations it has that her map does not. A course whose stations came from
+ * somewhere else ("משימה 2", "משימה 3"…) shows the whole map as missing.
+ */
+export function mapGap<T extends { title: string }>(
+  stations: readonly T[],
+): { missing: string[]; extra: T[] } {
+  return {
+    missing: SEMINAR_STAGES.filter((stage) => !stations.some((s) => plain(s.title) === plain(stage))),
+    extra: stations.filter((s) => !isSeminarStage(s.title)),
+  };
+}
+
+/** Two station names for the same stage, quote marks and spacing aside. */
+export function sameStage(a: string, b: string): boolean {
+  return plain(a) === plain(b);
+}
+
+/**
+ * What a station is made of: what she wrote for it, one per line, or what
+ * her map lists under the box when she has not written anything yet.
+ */
+export function detailsOf(task: { title: string; brief?: string | null }): readonly string[] {
+  if (task.brief != null) return task.brief.split('\n').map((d) => d.trim()).filter(Boolean);
+  return partsOf(task.title);
+}

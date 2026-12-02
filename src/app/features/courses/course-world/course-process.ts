@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 
 import { CommonNotes } from '../common-notes/common-notes';
 import { CourseTasks } from '../course-tasks/course-tasks';
+import { MapApply } from '../map-apply/map-apply';
 import { ProcessTable } from '../process-table/process-table';
 import { StageChart } from '../stage-chart/stage-chart';
 
@@ -21,8 +22,9 @@ function savedView(): View {
 @Component({
   selector: 'app-course-process',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonNotes, CourseTasks, ProcessTable, StageChart],
+  imports: [CommonNotes, CourseTasks, MapApply, ProcessTable, StageChart],
   template: `
+    <app-map-apply />
     <div class="views" role="group" aria-label="תצוגה">
       <button type="button" class="view" [attr.aria-pressed]="view() === 'chart'" (click)="show('chart')">
         מפת התהליך
