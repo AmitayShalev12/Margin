@@ -866,6 +866,34 @@ export class DataStore {
     return outOf ? { points, outOf } : null;
   }
 
+  /**
+   * A paper's score as a percentage, once every criterion of its rubric is in.
+   *
+   * Null while any is missing: a paper marked on half its rubric is not a
+   * grade yet, and averaged into the ongoing tasks it would pull them down or
+   * up by whatever is still unread. Kept to one decimal, not rounded to a whole
+   * number, so that rounding happens once, at the end.
+   */
+  stagePercent(submissionId: UUID): number | null {
+    const paper = this._submissions().find((p) => p.id === submissionId);
+    if (!paper) return null;
+    const scores = new Map(
+      this._criterionScores()
+        .filter((s) => s.submission_id === submissionId && s.points !== null)
+        .map((s) => [s.category_id, s.points as number]),
+    );
+    let points = 0;
+    let outOf = 0;
+    for (const criterion of this.rubricFor(paper.assignment_id)) {
+      if (criterion.max_points === null) continue;
+      const got = scores.get(criterion.id);
+      if (got === undefined) return null;
+      points += got;
+      outOf += criterion.max_points;
+    }
+    return outOf ? Math.round((points / outOf) * 1000) / 10 : null;
+  }
+
   private writeStageCriterion(criterion: GradingFormCategory) {
     this._stageCriteria.update((list) => [
       ...list.filter((c) => c.id !== criterion.id),

@@ -576,6 +576,9 @@
                 } @else {
                   <span class="part-value">{{ part.value ?? '—' }}</span>
                 }
+                @if (part.note) {
+                  <span class="part-note">{{ part.note }}</span>
+                }
               </div>
             }
           </div>

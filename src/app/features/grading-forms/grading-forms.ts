@@ -18,6 +18,7 @@ import {
   scoreTotals,
   scoringReason,
   sectionTotals,
+  processParts,
 } from '../../core/grading/scoring';
 import { GradingFormCategory, UUID } from '../../core/models';
 import { KIND_LABEL, kindClass } from '../../core/presentation/annotation-kind';
@@ -549,10 +550,42 @@ export class GradingForms {
    * fallback — a form that lists them in another order should still compose
    * the right grade.
    */
-  protected readonly gradeParts = computed(() => {
+  /**
+   * Every paper of this student in this course, and the stages in order.
+   *
+   * The final grade belongs to the student, not to one of her sixteen papers.
+   * It used to be built from whichever paper was on screen: each stage showed
+   * its own "final grade", with that one stage as the paper's 65%, and the
+   * presentation typed on one paper was empty on all the others.
+   */
+  private readonly process = computed(() => {
     const id = this.submissionId();
     const submission = id ? this.data.submission(id) : undefined;
-    const paper = this.paperScore();
+    const task = submission && this.data.assignmentById(submission.assignment_id);
+    if (!submission || !task) return null;
+
+    const tasks = this.data.assignmentsOf(task.course_id);
+    const ids = new Set(tasks.map((t) => t.id));
+    const hers = this.data
+      .submissions()
+      .filter((p) => p.student_id === submission.student_id && ids.has(p.assignment_id));
+    const stages = tasks.map((t) => {
+      const paper = hers.find((p) => p.assignment_id === t.id);
+      return paper ? this.data.stagePercent(paper.id) : null;
+    });
+    return {
+      hers,
+      last: tasks[tasks.length - 1] ?? null,
+      parts: processParts(stages),
+      // What she typed, on whichever of her papers it was typed.
+      presentation: hers.find((p) => p.presentation_score !== null)?.presentation_score ?? null,
+      ongoing: hers.find((p) => p.ongoing_score !== null)?.ongoing_score ?? null,
+      several: tasks.length > 1,
+    };
+  });
+
+  protected readonly gradeParts = computed(() => {
+    const process = this.process();
 
     return this.weights().map((weight, index) => {
       const name = weight.name;
@@ -567,16 +600,31 @@ export class GradingForms {
        * anything else is imported, at which point raw points would compose a
        * grade out of nowhere. A test on a 4-point rubric caught it.
        */
+      const typedOngoing = process?.ongoing ?? null;
       const value = isPaper
-        ? (paper?.percent ?? null)
+        ? (process?.parts.paper ?? null)
         : isPresentation
-          ? (submission?.presentation_score ?? null)
-          : (submission?.ongoing_score ?? null);
+          ? (process?.presentation ?? null)
+          : (typedOngoing ?? process?.parts.ongoing ?? null);
+
+      /** Where the number came from, said under it. */
+      const note = !process?.several
+        ? null
+        : isPaper
+          ? `מהשלב האחרון: ${process.last?.title ?? ''}`
+          : isPresentation
+            ? null
+            : typedOngoing !== null
+              ? 'הקלדת בעצמך. מחיקת המספר מחזירה לממוצע השלבים.'
+              : process.parts.counted
+                ? `ממוצע ${count(process.parts.counted, { one: 'השלב היחיד שנוקד', two: 'שני השלבים שנוקדו', many: '# השלבים שנוקדו' })} עד עכשיו`
+                : 'יחושב מהשלבים כשינוקדו';
 
       return {
         name,
         percent: weight.percent,
         value,
+        note,
         /** Margin can only know the paper. The other two she types. */
         field: isPaper ? null : isPresentation ? ('presentation' as const) : ('ongoing' as const),
       };
@@ -602,17 +650,20 @@ export class GradingForms {
   );
 
   protected setPart(field: 'presentation' | 'ongoing', raw: string) {
-    const id = this.submissionId();
-    if (!id) return;
+    const papers = this.process()?.hers ?? [];
+    if (!papers.length) return;
 
     const trimmed = raw.trim();
     // Cleared, not zeroed. Emptying the box must put it back to "not entered".
     const parsed = trimmed === '' ? null : Number(trimmed);
     if (parsed !== null && (!Number.isFinite(parsed) || parsed < 0 || parsed > 100)) return;
 
-    this.data.updateSubmission(id, {
-      [field === 'presentation' ? 'presentation_score' : 'ongoing_score']: parsed,
-    });
+    // On every paper of hers, so it is the same whichever stage she opens.
+    for (const paper of papers) {
+      this.data.updateSubmission(paper.id, {
+        [field === 'presentation' ? 'presentation_score' : 'ongoing_score']: parsed,
+      });
+    }
   }
 
   // -- the export -----------------------------------------------------------

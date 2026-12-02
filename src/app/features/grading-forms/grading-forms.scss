@@ -410,6 +410,7 @@
 }
 
 .part {
+  flex-wrap: wrap;
   display: flex;
   align-items: baseline;
   gap: 0.4rem;
@@ -737,4 +738,11 @@
 .thread-score-label {
   color: var(--c-ink-3);
   font-size: var(--fs-xs);
+}
+
+// Where a part's number came from: the last stage, or the average of the others.
+.part-note {
+  flex-basis: 100%;
+  font-size: var(--fs-xs);
+  color: var(--c-ink-3);
 }
