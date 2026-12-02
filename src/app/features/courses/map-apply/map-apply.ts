@@ -113,8 +113,10 @@ import { SEMINAR_STAGES, mapGap } from '../../../core/tasks/seminar-map';
       font-size: var(--fs-sm);
     }
     .row .control {
+      inline-size: auto;
+      flex: 0 1 20rem;
+      min-inline-size: 12rem;
       margin-inline-start: auto;
-      min-inline-size: 15rem;
     }
     .actions {
       display: flex;
