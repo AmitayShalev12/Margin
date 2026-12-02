@@ -249,6 +249,7 @@ export class Review {
     this.removed.set(null);
     this.approvingRest.set(false);
     this.composing.set(null);
+    this.picking.set(false);
     this.ownBody.set('');
     this.selectionError.set(null);
     this.cameFrom.set(null);
@@ -569,6 +570,21 @@ export class Review {
   protected readonly ownBody = signal('');
   protected readonly ownKind = signal<AnnotationKind>('language');
   protected readonly selectionError = signal<string | null>(null);
+  /** She pressed "add a note" and the paper waits for her to mark a sentence. */
+  protected readonly picking = signal(false);
+
+  /**
+   * The button's way in. A sentence already marked opens the note at once;
+   * otherwise the paper waits for one, and says so.
+   */
+  protected startOwnComment() {
+    this.selectionError.set(null);
+    if (window.getSelection()?.toString().trim()) {
+      this.captureSelection();
+      if (this.composing()) return;
+    }
+    this.picking.set(true);
+  }
 
   /** Notes she wrote before, to use again with one press. */
   protected readonly saved = computed(() =>
@@ -610,6 +626,7 @@ export class Review {
     }
 
     this.selectionError.set(null);
+    this.picking.set(false);
     this.composing.set(result.anchor);
     this.ownBody.set('');
   }

@@ -417,6 +417,15 @@ describe('a term with five students and five papers each', () => {
     );
     expect(links).toEqual([`/review/${paperOf(ordered[0], 0).id}`, `/review/${paperOf(ordered[2], 0).id}`]);
     expect((fixture.nativeElement as HTMLElement).querySelectorAll('.doc-para.is-changed').length).toBeGreaterThan(0);
+
+    // Her own note is a button above the paper, and pressing it says what to do next.
+    const add = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.own-start-button');
+    expect(add?.textContent).toContain('הוספת הערה משלך');
+    add!.click();
+    fixture.detectChanges();
+    const after = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(after).toContain('לסמן בעבודה');
+    expect((fixture.nativeElement as HTMLElement).querySelector('.document.is-picking')).not.toBeNull();
     fixture.destroy();
   }, 30000);
 

@@ -832,12 +832,31 @@
   gap: var(--s-2);
 }
 
-.own-hint {
-  margin: var(--s-4) 0 0;
-  padding-block-start: var(--s-3);
-  border-block-start: 1px solid var(--c-line);
-  font-size: var(--fs-xs);
-  color: var(--c-ink-3);
+// Her own note: a button above the paper, and a line saying what to do next.
+.own-start {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  margin-block-end: var(--s-4);
+  min-block-size: 2.5rem;
+
+  &.is-picking {
+    padding: var(--s-2) var(--s-4);
+    border-radius: var(--r-md);
+    background: var(--c-accent-soft);
+  }
+}
+
+.own-start-text {
+  font-size: var(--fs-base);
+  color: var(--c-ink);
+}
+
+.document.is-picking {
+  cursor: text;
+  outline: 2px dashed var(--c-accent-line);
+  outline-offset: 4px;
 }
 
 // -- taking a decision back --------------------------------------------------

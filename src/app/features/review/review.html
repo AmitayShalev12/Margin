@@ -219,6 +219,25 @@
       </details>
     }
 
+    <!--
+      Her own note, said as a button. A hint at the foot of the paper was the
+      only way in, and she asked for a way to add notes that already existed.
+    -->
+    @if (!composing()) {
+      <div class="own-start" [class.is-picking]="picking()">
+        @if (picking()) {
+          <span class="own-start-text" role="status">
+            עכשיו לסמן בעבודה, עם העכבר, את המשפט שעליו ההערה.
+          </span>
+          <button type="button" class="btn btn-plain btn-sm" (click)="picking.set(false)">ביטול</button>
+        } @else {
+          <button type="button" class="btn btn-primary btn-sm own-start-button" (click)="startOwnComment()">
+            + הוספת הערה משלך
+          </button>
+        }
+      </div>
+    }
+
     <div class="layout">
       <!-- The document itself. Comments live on the text, not beside a copy of it. -->
       <!--
@@ -226,7 +245,7 @@
         listener sits on the article rather than on each run, because what she
         selects is a span of the paper and not any one element in it.
       -->
-      <article class="document" (mouseup)="captureSelection()" (keyup)="captureSelection()">
+      <article class="document" [class.is-picking]="picking()" (mouseup)="captureSelection()" (keyup)="captureSelection()">
         @for (b of viewBlocks(); track b.id) {
           @if (b.isHeading) {
             @if (b.isTitle) {
@@ -265,9 +284,6 @@
           after you have done the thing that triggers it is a feature nobody
           finds.
         -->
-        @if (!composing()) {
-          <p class="own-hint">לכתיבת הערה משלך — לסמן משפט בעבודה.</p>
-        }
         <!--
           Appears only once a selection has actually anchored. Everything else on
           this screen began as a draft; this is the one thing she writes from
