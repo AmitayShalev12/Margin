@@ -100,7 +100,9 @@ export type OwnFileSkip =
   /** Another file in the same inner folder was taken as that stage's paper. */
   | 'more_in_folder'
   /** In an inner folder, and every task already has a paper from her. */
-  | 'no_open_task';
+  | 'no_open_task'
+  /** In an inner folder whose name is no stage of the course, and the file does not say either. */
+  | 'folder_no_stage';
 
 /** A file in a student's folder, and the inner folder it sits in, if any. */
 export interface FolderEntry {
@@ -112,13 +114,16 @@ export interface FolderEntry {
 /** How deep inside her folder to look: her folder, a folder in it, and one more. */
 const INNER_DEPTH = 2;
 
-/** Kinds of file that are a paper, preferred when an inner folder holds several. */
-const PAPER_MIMES = new Set([
-  GOOGLE_DOC_MIME,
-  DOCX_MIME,
-  PDF_MIME,
-  'application/msword',
-]);
+/**
+ * How likely a file in an inner folder is to be her own paper: a document she
+ * writes in first, a PDF after (a folder of sources is full of downloaded
+ * articles), anything else last.
+ */
+function paperRank(mime: string | undefined): number {
+  if (mime === GOOGLE_DOC_MIME || mime === DOCX_MIME || mime === 'application/msword') return 2;
+  if (mime === PDF_MIME) return 1;
+  return 0;
+}
 
 export interface OwnFolderReport {
   studentId: string;
@@ -782,9 +787,9 @@ export class SyncService {
       const better = (a: DriveFile, b: DriveFile | undefined): boolean => {
         if (!b) return true;
         if (have(a.id) !== have(b.id)) return have(a.id);
-        const paperA = PAPER_MIMES.has(a.mimeType ?? '');
-        const paperB = PAPER_MIMES.has(b.mimeType ?? '');
-        if (paperA !== paperB) return paperA;
+        const rankA = paperRank(a.mimeType);
+        const rankB = paperRank(b.mimeType);
+        if (rankA !== rankB) return rankA > rankB;
         return (a.modifiedTime ?? '') > (b.modifiedTime ?? '');
       };
       const currentFile = files.find((f) => f.file.id === current)?.file;
@@ -868,11 +873,20 @@ export class SyncService {
       const read = named ? undefined : await this.readDocument(file);
       const told = read ? taskForContent(read.blocks.map((b) => b.text), open) : null;
       /**
-       * A file in an inner folder never makes a task of its own. Folders hold
-       * more than papers, and a new task for each would bury her map.
+       * A file in an inner folder is filed only by what names its stage: the
+       * folder, the file's name or its opening lines. Never by order: in a
+       * course whose stations are not her map's, each student's folders
+       * would land in "משימה 2", "משימה 3"… in whatever order they were
+       * made, a different stage for every student. And it never makes a task
+       * of its own; folders hold more than papers.
        */
-      if (!named && !told && !open.length && folder !== null) {
-        report.files.push({ name, result: 'skipped', reason: 'no_open_task', ...where });
+      if (folder !== null && !named && !told) {
+        report.files.push({
+          name,
+          result: 'skipped',
+          reason: open.length ? 'folder_no_stage' : 'no_open_task',
+          ...where,
+        });
         continue;
       }
       const target =

@@ -365,6 +365,25 @@ describe('SyncService', () => {
       });
     });
 
+    it('files nothing from inner folders by order, in a course whose stations are not her map', async () => {
+      for (const n of [2, 3, 4, 5, 6]) store.createAssignment(`משימה ${n}`);
+      const folder = (id: string, name: string) =>
+        ({ id, name, mimeType: 'application/vnd.google-apps.folder' }) as DriveFile;
+      const names = ['טופס הצעת מחקר', 'מאמרים ממוקדים', 'מקורות - מאמרים', 'רקע תאורטי', 'שאלונים'];
+      const inside: Record<string, DriveFile[]> = {
+        'shira-folder': names.map((n, i) => folder(`f-${i}`, n)),
+      };
+      names.forEach((_, i) => (inside[`f-${i}`] = [shiraFile({ id: `in-${i}`, name: `קובץ ${i}` })]));
+      const listFolder = api.listFolder;
+      api.listFolder = async (id?: string) => inside[id ?? ''] ?? listFolder.call(api, id);
+
+      const outcome = await sync.syncNow();
+
+      names.forEach((_, i) => expect(store.submissionByDriveFile(`in-${i}`)).toBeUndefined());
+      const reasons = report(outcome).map((f) => (f as { reason?: string }).reason);
+      expect(reasons.filter((r) => r === 'folder_no_stage')).toHaveLength(5);
+    });
+
     it('never makes a task for a file in an inner folder when every task is taken', async () => {
       const before = store.tasks().length;
       const listFolder = api.listFolder;
