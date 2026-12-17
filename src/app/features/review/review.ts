@@ -1,13 +1,18 @@
+import { PaperChatPanel } from './paper-chat-panel';
 import { runChecks } from '../../core/checks/checks';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
+  ElementRef,
+  afterEveryRender,
   computed,
   effect,
   inject,
   input,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
@@ -109,7 +114,7 @@ function commentCount(n: number): string {
 @Component({
   selector: 'app-review',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CountPipe, NgTemplateOutlet, RouterLink, BidiText, ReliabilityPanel, Working],
+  imports: [CountPipe, NgTemplateOutlet, RouterLink, BidiText, PaperChatPanel, ReliabilityPanel, Working],
   templateUrl: './review.html',
   styleUrl: './review.scss',
 })
@@ -250,6 +255,7 @@ export class Review {
     this.approvingRest.set(false);
     this.composing.set(null);
     this.picking.set(false);
+    this.activeId.set(null);
     this.ownBody.set('');
     this.selectionError.set(null);
     this.cameFrom.set(null);
@@ -570,6 +576,149 @@ export class Review {
   protected readonly ownBody = signal('');
   protected readonly ownKind = signal<AnnotationKind>('language');
   protected readonly selectionError = signal<string | null>(null);
+  // -- notes beside their sentence (desktop) ---------------------------------
+
+  /** Every note, in reading order, for the margin beside the paper. */
+  protected readonly marginComments = computed(() => this.sections().flatMap((s) => s.comments));
+
+  /** The note she is on: shown whole, and lined up exactly with its sentence. */
+  protected readonly activeId = signal<string | null>(null);
+
+  /** Where each note sits in the margin, which ones ended up far from their sentence, and how tall it all is. */
+  protected readonly placed = signal<{
+    tops: ReadonlyMap<string, number>;
+    far: ReadonlySet<string>;
+    /** Notes above the open one that had no room beside the paper; folded into one line. */
+    above: ReadonlySet<string>;
+    height: number;
+  }>({
+    tops: new Map(),
+    far: new Set(),
+    above: new Set(),
+    height: 0,
+  });
+
+  /** Folds the open note shut, so every note is back in its place. */
+  protected showAll() {
+    this.activeId.set(null);
+  }
+
+  private readonly aligned = viewChild<ElementRef<HTMLElement>>('aligned');
+
+  protected isOpenCard(id: string): boolean {
+    return this.activeId() === id || this.editingId() === id || this.tellingId() === id;
+  }
+
+  protected activate(id: string) {
+    if (this.activeId() !== id) this.activeId.set(id);
+  }
+
+  /**
+   * Puts each note level with its sentence.
+   *
+   * A note goes where its sentence is; when the note above reaches lower, it
+   * goes just under that one. The note she is on is placed exactly, and the
+   * ones above it make room upward, so the open one is always beside its words.
+   * Measured from the page itself, so it follows fonts, the window's width and
+   * notes opening and closing.
+   */
+  private layoutMargin() {
+    const box = this.aligned()?.nativeElement;
+    if (!box) return;
+    const base = box.getBoundingClientRect().top;
+    const gap = 8;
+    const anchors = new Map(this.live().map((a) => [a.id, a.anchor.block_id]));
+
+    const items = this.marginComments().map((c) => {
+      const sentence =
+        document.querySelector(`[data-annotation="${c.id}"]`) ??
+        document.querySelector(`[data-block="${anchors.get(c.id) ?? ''}"]`);
+      const card = box.querySelector<HTMLElement>(`[data-comment="${c.id}"]`);
+      return {
+        id: c.id,
+        target: sentence ? Math.max(0, sentence.getBoundingClientRect().top - base) : 0,
+        height: card?.offsetHeight ?? 0,
+      };
+    });
+    items.sort((a, b) => a.target - b.target);
+
+    const tops = new Map<string, number>();
+    const pinned = items.findIndex((i) => i.id === this.activeId());
+    const from = pinned < 0 ? 0 : pinned;
+    // Downward from the pinned note (or the first).
+    let floor = 0;
+    for (let i = from; i < items.length; i++) {
+      const top = i === from ? items[i].target : Math.max(items[i].target, floor);
+      tops.set(items[i].id, top);
+      floor = top + items[i].height + gap;
+    }
+    /**
+     * Upward from it, each note ending above the one below. The open note
+     * never moves off its sentence: the notes that would rise past the top
+     * of the margin fold into one line there instead.
+     */
+    const above = new Set<string>();
+    const fold = 40;
+    let ceiling = tops.get(items[from]?.id ?? '') ?? 0;
+    for (let i = from - 1; i >= 0; i--) {
+      const top = Math.min(items[i].target, ceiling - gap - items[i].height);
+      if (top < fold && (above.size || top < 0)) {
+        above.add(items[i].id);
+        continue;
+      }
+      tops.set(items[i].id, top);
+      ceiling = top;
+    }
+    // Once any are folded, the line saying so needs its room at the top.
+    if (above.size) {
+      for (const [id, top] of [...tops]) {
+        if (top < fold && id !== items[from]?.id) {
+          above.add(id);
+          tops.delete(id);
+        }
+      }
+    }
+
+    const far = new Set(
+      items
+        .filter((i) => tops.has(i.id) && Math.abs((tops.get(i.id) ?? 0) - i.target) > 80)
+        .map((i) => i.id),
+    );
+    const height = Math.max(0, ...items.filter((i) => tops.has(i.id)).map((i) => (tops.get(i.id) ?? 0) + i.height));
+
+    const before = untracked(this.placed);
+    const same =
+      before.height === height &&
+      before.tops.size === tops.size &&
+      [...tops].every(([id, top]) => Math.abs((before.tops.get(id) ?? -1) - top) < 0.5) &&
+      before.far.size === far.size &&
+      [...far].every((id) => before.far.has(id)) &&
+      before.above.size === above.size &&
+      [...above].every((id) => before.above.has(id));
+    if (!same) this.placed.set({ tops, far, above, height });
+  }
+
+  private readonly measure = afterEveryRender(() => this.layoutMargin());
+
+  /** The paper changes height without a render: fonts arriving, the window narrowing. */
+  private readonly watchSizes = (() => {
+    if (typeof ResizeObserver === 'undefined') return null;
+    const observer = new ResizeObserver(() => this.layoutMargin());
+    inject(DestroyRef).onDestroy(() => observer.disconnect());
+    effect(() => {
+      const box = this.aligned()?.nativeElement;
+      observer.disconnect();
+      if (!box) return;
+      observer.observe(box);
+      const paper = box.closest('.layout')?.querySelector('.document');
+      if (paper) observer.observe(paper);
+    });
+    return observer;
+  })();
+
+  /** The conversation with the AI about this paper, beside it. */
+  protected readonly chatOpen = signal(false);
+
   /** She pressed "add a note" and the paper waits for her to mark a sentence. */
   protected readonly picking = signal(false);
 
@@ -680,6 +829,8 @@ export class Review {
    */
   protected tapRun(annotationId: UUID | null) {
     if (!annotationId) return;
+    // On a wide screen the note is beside its sentence: pressing the sentence opens it there.
+    this.activeId.set(annotationId);
     const section = this.sections().find((s) => s.comments.some((c) => c.id === annotationId));
     if (section) this.openSections.update((map) => ({ ...map, [section.id]: true }));
     if (!this.viewport.isDesktop()) this.sheetId.set(annotationId);

@@ -234,6 +234,14 @@
           <button type="button" class="btn btn-primary btn-sm own-start-button" (click)="startOwnComment()">
             + הוספת הערה משלך
           </button>
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm chat-open"
+            [attr.aria-pressed]="chatOpen()"
+            (click)="chatOpen.set(!chatOpen())"
+          >
+            שיחה עם ה־AI על העבודה
+          </button>
         }
       </div>
     }
@@ -299,127 +307,115 @@
       @if (viewport.isDesktop() && hasComments() && !pendingSummary()) {
         <aside class="margin" aria-label="הערות">
           <ng-container [ngTemplateOutlet]="rest" />
-          @for (s of sections(); track s.id) {
-            <div class="group">
-              <button
-                type="button"
-                class="group-head"
-                [attr.aria-expanded]="s.open"
-                (click)="toggleSection(s.id)"
-              >
-                <svg
-                  width="15"
-                  height="15"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                  [class.open]="s.open"
-                >
-                  <path d="m6 9 6 6 6-6" />
-                </svg>
-                <span class="group-title">{{ s.title }}</span>
-                <span class="group-count">{{ s.countText }}</span>
+          <!--
+            Each note beside its sentence, the way a comment sits in Word.
+            She found notes grouped by section, far from the place they talk
+            about, and had to press "למקום בעבודה" to find each one. A note
+            shows its first lines; pressing it, or its sentence, opens it.
+          -->
+          <div class="aligned" #aligned [style.min-height.px]="placed().height">
+            @if (placed().above.size; as folded) {
+              <button type="button" class="folded-above" (click)="showAll()">
+                {{ folded === 1 ? 'עוד הערה אחת למעלה' : 'עוד ' + folded + ' הערות למעלה' }} · להציג את כולן
               </button>
+            }
+            @for (c of marginComments(); track c.id) {
+            <div
+              class="comment is-placed"
+              [class]="c.kindClass"
+              [class.is-resolved]="c.isResolved"
+              [class.is-found]="found() === c.id"
+              [class.is-compact]="!isOpenCard(c.id)"
+              [class.is-folded]="placed().above.has(c.id)"
+              [attr.data-comment]="c.id"
+              [style.top.px]="placed().tops.get(c.id) ?? 0"
+              (click)="activate(c.id)"
+            >
+              <div class="comment-head">
+                <span class="tag">{{ c.kindLabel }}</span>
+                <span class="state">{{ c.stateLabel }}</span>
+              </div>
+              <div class="quote">״<app-bidi-text [value]="c.quote" />״</div>
+              <!-- Only when the notes above pushed it away from its sentence. -->
+              @if (placed().far.has(c.id)) {
+                <button
+                  type="button"
+                  class="btn btn-plain btn-sm to-sentence"
+                  (click)="$event.stopPropagation(); reveal(c.id)"
+                >
+                  למקום בעבודה
+                </button>
+              }
 
-              @if (s.open) {
-                <div class="group-body">
-                  @for (c of s.comments; track c.id) {
-                    <div
-                      class="comment"
-                      [class]="c.kindClass"
-                      [class.is-resolved]="c.isResolved"
-                      [class.is-found]="found() === c.id"
-                      [attr.data-comment]="c.id"
-                    >
-                      <div class="comment-head">
-                        <span class="tag">{{ c.kindLabel }}</span>
-                        <span class="state">{{ c.stateLabel }}</span>
-                      </div>
-                      <div class="quote">״<app-bidi-text [value]="c.quote" />״</div>
-                      <button
-                        type="button"
-                        class="btn btn-plain btn-sm to-sentence"
-                        (click)="reveal(c.id)"
-                      >
-                        למקום בעבודה
-                      </button>
-
-                      @if (editingId() === c.id) {
-                        <textarea
-                          class="editor"
-                          rows="3"
-                          [value]="draft()"
-                          (input)="draft.set($any($event.target).value)"
-                          aria-label="עריכת ההערה"
-                        ></textarea>
-                        <div class="actions">
-                          <button type="button" class="act act-accept" (click)="saveEdit(c.id)">
-                            שמירה
-                          </button>
-                          <button type="button" class="act act-ghost" (click)="cancelEdit()">
-                            ביטול
-                          </button>
-                        </div>
-                      } @else {
-                        <div class="body"><app-bidi-text [value]="c.body" /></div>
-                        @if (c.isPending) {
-                          <div class="actions">
-                            <button
-                              type="button"
-                              class="act act-accept"
-                              (click)="decide(c.id, 'accepted')"
-                            >
-                              מאשרת
-                            </button>
-                            <button type="button" class="act act-ghost" (click)="startEdit(c.id)">
-                              עריכה
-                            </button>
-                            <button
-                              type="button"
-                              class="act act-quiet"
-                              (click)="decide(c.id, 'dismissed')"
-                            >
-                              לא רלוונטי
-                            </button>
-                            <span class="spacer"></span>
-                            <button
-                              type="button"
-                              class="act act-done"
-                              (click)="decide(c.id, 'resolved')"
-                            >
-                              טופל
-                            </button>
-                          </div>
-                          <ng-container
-                            [ngTemplateOutlet]="tellAi"
-                            [ngTemplateOutletContext]="{ $implicit: c }"
-                          />
-                        } @else if (c.canUndo) {
-                          <!--
-                            The way back. Until this existed a decision was
-                            final the instant it was clicked, and the only
-                            recovery was to write the comment again by hand.
-                          -->
-                          <div class="actions">
-                            <button type="button" class="act act-undo" (click)="undo(c.id)">
-                              ביטול ההחלטה
-                            </button>
-                            @if (c.wasPosted) {
-                              <span class="posted-note">כבר נשלחה ל־Drive</span>
-                            }
-                          </div>
-                        }
-                      }
-                    </div>
-                  }
+              @if (editingId() === c.id) {
+                <textarea
+                  class="editor"
+                  rows="3"
+                  [value]="draft()"
+                  (input)="draft.set($any($event.target).value)"
+                  aria-label="עריכת ההערה"
+                ></textarea>
+                <div class="actions">
+                  <button type="button" class="act act-accept" (click)="saveEdit(c.id)">
+                    שמירה
+                  </button>
+                  <button type="button" class="act act-ghost" (click)="cancelEdit()">
+                    ביטול
+                  </button>
                 </div>
+              } @else {
+                <div class="body"><app-bidi-text [value]="c.body" /></div>
+                @if (c.isPending) {
+                  <div class="actions">
+                    <button
+                      type="button"
+                      class="act act-accept"
+                      (click)="decide(c.id, 'accepted')"
+                    >
+                      מאשרת
+                    </button>
+                    <button type="button" class="act act-ghost" (click)="startEdit(c.id)">
+                      עריכה
+                    </button>
+                    <button
+                      type="button"
+                      class="act act-quiet"
+                      (click)="decide(c.id, 'dismissed')"
+                    >
+                      לא רלוונטי
+                    </button>
+                    <span class="spacer"></span>
+                    <button
+                      type="button"
+                      class="act act-done"
+                      (click)="decide(c.id, 'resolved')"
+                    >
+                      טופל
+                    </button>
+                  </div>
+                  <ng-container
+                    [ngTemplateOutlet]="tellAi"
+                    [ngTemplateOutletContext]="{ $implicit: c }"
+                  />
+                } @else if (c.canUndo) {
+                  <!--
+                    The way back. Until this existed a decision was
+                    final the instant it was clicked, and the only
+                    recovery was to write the comment again by hand.
+                  -->
+                  <div class="actions">
+                    <button type="button" class="act act-undo" (click)="undo(c.id)">
+                      ביטול ההחלטה
+                    </button>
+                    @if (c.wasPosted) {
+                      <span class="posted-note">כבר נשלחה ל־Drive</span>
+                    }
+                  </div>
+                }
               }
             </div>
-          }
+            }
+          </div>
         </aside>
       }
     </div>
@@ -618,6 +614,11 @@
   Her own note. At the top level and fixed, so it opens where she is reading
   and not at the end of the paper.
 -->
+<!-- Asking the AI about this paper, while it stays open to read. -->
+@if (chatOpen()) {
+  <app-paper-chat-panel [submissionId]="submission().id" (closed)="chatOpen.set(false)" />
+}
+
 @if (composing(); as anchor) {
   <div class="own-comment">
     <div class="own-quote">״<app-bidi-text [value]="anchor.quote" />״</div>
