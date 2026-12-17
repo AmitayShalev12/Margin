@@ -14,7 +14,13 @@ import {
   SubmissionStatus,
 } from '../models';
 import { blocksToText, countWords, extractDocumentBlocks } from './docs-extract';
-import { parseSubmissionName, searchPrefixes, taskForContent, taskForFile } from './file-name';
+import {
+  parseSubmissionName,
+  searchPrefixes,
+  taskForContent,
+  taskForFile,
+  taskForFolder,
+} from './file-name';
 import { DOCX_MIME, DriveApi, DriveError, PDF_MIME } from './drive-api';
 import {
   DriveFile,
@@ -90,7 +96,29 @@ export type OwnFileSkip =
   /** The same file is already another student's paper. */
   | 'other_student'
   /** A shortcut whose document is not shared with her. */
-  | 'shortcut_unreadable';
+  | 'shortcut_unreadable'
+  /** Another file in the same inner folder was taken as that stage's paper. */
+  | 'more_in_folder'
+  /** In an inner folder, and every task already has a paper from her. */
+  | 'no_open_task';
+
+/** A file in a student's folder, and the inner folder it sits in, if any. */
+export interface FolderEntry {
+  file: DriveFile;
+  /** The name of the folder inside hers that holds it; null when it sits in hers directly. */
+  folder: string | null;
+}
+
+/** How deep inside her folder to look: her folder, a folder in it, and one more. */
+const INNER_DEPTH = 2;
+
+/** Kinds of file that are a paper, preferred when an inner folder holds several. */
+const PAPER_MIMES = new Set([
+  GOOGLE_DOC_MIME,
+  DOCX_MIME,
+  PDF_MIME,
+  'application/msword',
+]);
 
 export interface OwnFolderReport {
   studentId: string;
@@ -101,9 +129,13 @@ export interface OwnFolderReport {
     result: OwnFileResult;
     reason?: OwnFileSkip;
     task?: string;
-    /** How a new paper found its task: its name, what it says at its top, or the next one open. */
-    by?: 'name' | 'content' | 'order';
+    /** How a new paper found its task: its name, what it says at its top, or the next one open, or its folder. */
+    by?: 'name' | 'content' | 'order' | 'folder';
+    /** The inner folder it was found in. */
+    folder?: string;
   }[];
+  /** How many folders inside hers were looked into. */
+  innerFolders?: number;
 }
 
 /**
@@ -386,9 +418,9 @@ export class SyncService {
         ? this.store.studentsIn(course.id).filter((s) => s.drive_folder_id)
         : [];
       for (const student of ownFolders) {
-        let listing: DriveFile[];
+        let listing: FolderEntry[];
         try {
-          listing = await this.api.listFolder(student.drive_folder_id!);
+          listing = await this.listOwnFolder(student.drive_folder_id!);
         } catch {
           outcome.unmatched.push({ name: student.full_name, reason: 'folder_unreadable' });
           outcome.ownFolders.push({ studentId: student.id, readable: false, files: [] });
@@ -657,38 +689,115 @@ export class SyncService {
    * does not goes to the next task she has not handed in. A paper she already
    * has is only ever updated by its own file, never replaced by another one.
    */
+  /**
+   * Everything in a student's folder, including inside the folders in it.
+   *
+   * Students keep each stage in a folder of its own ("רקע תאורטי",
+   * "שאלונים"), and a sync that looked only at the top saw an empty folder.
+   * Two levels down at most, each folder once. A folder inside that Drive
+   * will not list is passed over; her own folder failing still throws.
+   */
+  async listOwnFolder(folderId: string): Promise<FolderEntry[]> {
+    const entries: FolderEntry[] = [];
+    const visited = new Set<string>([folderId]);
+    const queue: { id: string; name: string | null; depth: number }[] = [
+      { id: folderId, name: null, depth: 0 },
+    ];
+
+    while (queue.length) {
+      const at = queue.shift()!;
+      let listing: DriveFile[];
+      try {
+        listing = await this.api.listFolder(at.id);
+      } catch (error) {
+        if (at.depth === 0) throw error;
+        continue;
+      }
+      for (const file of listing) {
+        if (file.mimeType === GOOGLE_FOLDER_MIME) {
+          if (at.depth < INNER_DEPTH && !visited.has(file.id)) {
+            visited.add(file.id);
+            // A folder inside an inner folder still files under the inner one's name.
+            queue.push({ id: file.id, name: at.name ?? file.name ?? '', depth: at.depth + 1 });
+          }
+          continue;
+        }
+        entries.push({ file, folder: at.name });
+      }
+    }
+    return entries;
+  }
+
   private async ingestOwnFolder(
-    listing: readonly DriveFile[],
+    listing: readonly FolderEntry[],
     studentId: string,
     context: { claimed: Set<string>; seen: Set<string>; outcome: SyncOutcome },
   ): Promise<void> {
     const { claimed, seen, outcome } = context;
-    const report: OwnFolderReport = { studentId, readable: true, files: [] };
+    const inner = new Set(listing.map((e) => e.folder).filter((f) => f !== null)).size;
+    const report: OwnFolderReport = {
+      studentId,
+      readable: true,
+      files: [],
+      ...(inner ? { innerFolders: inner } : {}),
+    };
     outcome.ownFolders.push(report);
 
-    const files: DriveFile[] = [];
+    const files: FolderEntry[] = [];
     const earlier = new Set<string>();
     for (const listed of listing) {
-      if (listed.mimeType === GOOGLE_FOLDER_MIME) continue;
-      const file = await this.resolveShortcut(listed);
+      const file = await this.resolveShortcut(listed.file);
       if (!file) {
         report.files.push({
-          name: listed.name ?? listed.id ?? '',
+          name: listed.file.name ?? listed.file.id ?? '',
           result: 'skipped',
           reason: 'shortcut_unreadable',
+          ...(listed.folder ? { folder: listed.folder } : {}),
         });
         continue;
       }
-      if (files.some((f) => f.id === file.id)) continue;
+      // A shortcut to a folder is not a paper, and following it could go round in circles.
+      if (file.mimeType === GOOGLE_FOLDER_MIME) continue;
+      if (files.some((f) => f.file.id === file.id)) continue;
       // Also in the course folder or shared: already handled this sync, but still listed here.
       if (seen.has(file.id)) earlier.add(file.id);
       seen.add(file.id);
-      files.push(file);
+      files.push({ file, folder: listed.folder });
     }
-    files.sort((a, b) => (a.createdTime ?? '').localeCompare(b.createdTime ?? ''));
+    files.sort((a, b) => (a.file.createdTime ?? '').localeCompare(b.file.createdTime ?? ''));
 
-    for (const file of files) {
+    /**
+     * One paper from each inner folder.
+     *
+     * A stage's folder can hold more than her paper: the articles she read,
+     * an older draft. Taking each as a paper filled every open task with
+     * them. The paper is the newest document there, or the one already in
+     * Margin; the rest are listed, so she can see they were passed over.
+     */
+    const chosen = new Map<string, string>();
+    for (const entry of files) {
+      if (entry.folder === null) continue;
+      const current = chosen.get(entry.folder);
+      const have = (id: string) => !!this.store.submissionByDriveFile(id);
+      const better = (a: DriveFile, b: DriveFile | undefined): boolean => {
+        if (!b) return true;
+        if (have(a.id) !== have(b.id)) return have(a.id);
+        const paperA = PAPER_MIMES.has(a.mimeType ?? '');
+        const paperB = PAPER_MIMES.has(b.mimeType ?? '');
+        if (paperA !== paperB) return paperA;
+        return (a.modifiedTime ?? '') > (b.modifiedTime ?? '');
+      };
+      const currentFile = files.find((f) => f.file.id === current)?.file;
+      if (better(entry.file, currentFile)) chosen.set(entry.folder, entry.file.id);
+    }
+
+    for (const { file, folder } of files) {
       const name = file.name ?? file.id;
+      const where = folder ? { folder } : {};
+      if (folder !== null && chosen.get(folder) !== file.id) {
+        report.files.push({ name, result: 'skipped', reason: 'more_in_folder', ...where });
+        continue;
+      }
       const existing = this.store.submissionByDriveFile(file.id);
 
       if (existing) {
@@ -699,7 +808,7 @@ export class SyncService {
         claimed.add(existing.id);
         const task = this.store.assignmentById(existing.assignment_id)?.title;
         if (earlier.has(file.id)) {
-          report.files.push({ name, result: 'unchanged', task });
+          report.files.push({ name, result: 'unchanged', task, ...where });
           continue;
         }
         const unchanged =
@@ -708,11 +817,11 @@ export class SyncService {
           hasText(this.store.roundFor(existing.id));
         if (unchanged) {
           outcome.unchanged++;
-          report.files.push({ name, result: 'unchanged', task });
+          report.files.push({ name, result: 'unchanged', task, ...where });
         } else {
           await this.update(file, existing);
           outcome.updated++;
-          report.files.push({ name, result: 'updated', task });
+          report.files.push({ name, result: 'updated', task, ...where });
         }
         continue;
       }
@@ -738,9 +847,11 @@ export class SyncService {
       }
 
       const tasks = this.store.tasks();
-      const named = taskForFile(file.name, tasks);
+      // In a folder named for a stage, the folder says which; otherwise the file's name.
+      const byFolder = folder !== null ? taskForFolder(folder, tasks) : null;
+      const named = byFolder ?? taskForFile(file.name, tasks);
       if (named && this.store.submissionFor(named.id, studentId)) {
-        report.files.push({ name, result: 'skipped', reason: 'task_taken', task: named.title });
+        report.files.push({ name, result: 'skipped', reason: 'task_taken', task: named.title, ...where });
         continue;
       }
       // Every task handed in: the paper still comes in, under a task of its own
@@ -756,6 +867,14 @@ export class SyncService {
       const open = tasks.filter((t) => !this.store.submissionFor(t.id, studentId));
       const read = named ? undefined : await this.readDocument(file);
       const told = read ? taskForContent(read.blocks.map((b) => b.text), open) : null;
+      /**
+       * A file in an inner folder never makes a task of its own. Folders hold
+       * more than papers, and a new task for each would bury her map.
+       */
+      if (!named && !told && !open.length && folder !== null) {
+        report.files.push({ name, result: 'skipped', reason: 'no_open_task', ...where });
+        continue;
+      }
       const target =
         named ??
         told ??
@@ -776,7 +895,16 @@ export class SyncService {
         name,
         result: 'created',
         task: target.title,
-        ...(named ? { by: 'name' as const } : told ? { by: 'content' as const } : open.length ? { by: 'order' as const } : {}),
+        ...where,
+        ...(byFolder
+          ? { by: 'folder' as const }
+          : named
+            ? { by: 'name' as const }
+            : told
+              ? { by: 'content' as const }
+              : open.length
+                ? { by: 'order' as const }
+                : {}),
       });
     }
   }

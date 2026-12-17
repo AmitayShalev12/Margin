@@ -82,6 +82,10 @@ export class StudentPage {
         return 'הקובץ הזה כבר שייך לתלמידה אחרת.';
       case 'shortcut_unreadable':
         return 'זה קיצור דרך למסמך שהחשבון המחובר לא רואה.';
+      case 'more_in_folder':
+        return 'מהתיקייה הזו נלקח קובץ אחר, החדש ביותר. אם זה הקובץ הנכון, אפשר להוסיף אותו ידנית.';
+      case 'no_open_task':
+        return 'לכל המשימות כבר יש לה עבודה, ושם התיקייה לא אומר לאיזה שלב הקובץ שייך.';
       default:
         return '';
     }
@@ -124,13 +128,18 @@ export class StudentPage {
         );
       } else if (!report.files.length) {
         this.syncMessage.set(
-          'לא מצאתי קבצים בתיקייה. ייתכן שהיא ריקה, או שהחשבון שמחובר לדרייב לא רואה את מה שבתוכה.',
+          'לא מצאתי קבצים בתיקייה, גם לא בתיקיות שבתוכה. ייתכן שהיא ריקה, או שהחשבון שמחובר לדרייב לא רואה את מה שבתוכה.',
         );
       } else {
+        const inner = report.innerFolders
+          ? report.innerFolders === 1
+            ? ', כולל תיקייה אחת שבתוכה'
+            : `, כולל ${report.innerFolders} תיקיות שבתוכה`
+          : '';
         this.syncMessage.set(
           report.files.length === 1
-            ? 'נמצא קובץ אחד בתיקייה שלה:'
-            : `נמצאו ${report.files.length} קבצים בתיקייה שלה:`,
+            ? `נמצא קובץ אחד בתיקייה שלה${inner}:`
+            : `נמצאו ${report.files.length} קבצים בתיקייה שלה${inner}:`,
         );
       }
     } finally {

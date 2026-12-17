@@ -313,6 +313,86 @@ describe('SyncService', () => {
       expect(report(outcome)).toEqual([{ name: 'גרסה סופית', result: 'created', task: 'הצעת מחקר', by: 'order' }]);
     });
 
+    /**
+     * A student who keeps each stage in a folder of its own. Her folder had
+     * nothing at the top, and the sync said "no files in the folder".
+     */
+    it('looks inside the folders in hers, and files each by the stage its folder names', async () => {
+      const proposal = store.createAssignment('הצעת המחקר')!;
+      const theory = store.createAssignment('פרק א׳: כל הרקע התיאורטי')!;
+      const articles = store.createAssignment('5 מאמרים')!;
+      const folder = (id: string, name: string) =>
+        ({ id, name, mimeType: 'application/vnd.google-apps.folder' }) as DriveFile;
+      const inside: Record<string, DriveFile[]> = {
+        'shira-folder': [
+          folder('f-proposal', 'טופס הצעת מחקר'),
+          folder('f-theory', 'רקע תאורטי'),
+          folder('f-articles', 'מקורות - מאמרים'),
+        ],
+        'f-proposal': [shiraFile({ id: 'p-1', name: 'הצעה' })],
+        'f-theory': [shiraFile({ id: 't-1', name: 'פרק א' })],
+        // A stage's folder with the articles she read beside her own paper.
+        'f-articles': [
+          shiraFile({ id: 'a-old', name: 'מאמר 1', modifiedTime: '2026-09-01T08:00:00.000Z' }),
+          shiraFile({ id: 'a-new', name: 'הסיכום שלי', modifiedTime: '2026-09-05T08:00:00.000Z' }),
+        ],
+      };
+      const listFolder = api.listFolder;
+      api.listFolder = async (id?: string) => inside[id ?? ''] ?? listFolder.call(api, id);
+
+      const outcome = await sync.syncNow();
+
+      expect(store.submissionByDriveFile('p-1')?.assignment_id).toBe(proposal.id);
+      expect(store.submissionByDriveFile('t-1')?.assignment_id).toBe(theory.id);
+      // One paper from a folder: the newest; the other is listed, not taken.
+      expect(store.submissionByDriveFile('a-new')?.assignment_id).toBe(articles.id);
+      expect(store.submissionByDriveFile('a-old')).toBeUndefined();
+
+      const mine = outcome.ownFolders.find((r) => r.studentId === shiraId)!;
+      expect(mine.innerFolders).toBe(3);
+      expect(mine.files).toContainEqual({
+        name: 'הצעה',
+        result: 'created',
+        task: 'הצעת המחקר',
+        folder: 'טופס הצעת מחקר',
+        by: 'folder',
+      });
+      expect(mine.files).toContainEqual({
+        name: 'מאמר 1',
+        result: 'skipped',
+        reason: 'more_in_folder',
+        folder: 'מקורות - מאמרים',
+      });
+    });
+
+    it('never makes a task for a file in an inner folder when every task is taken', async () => {
+      const before = store.tasks().length;
+      const listFolder = api.listFolder;
+      api.listFolder = async (id?: string) =>
+        id === 'shira-folder'
+          ? [{ id: 'f-x', name: 'תמונות', mimeType: 'application/vnd.google-apps.folder' } as DriveFile]
+          : id === 'f-x'
+            ? [shiraFile({ id: 'x-1', name: 'צילום' })]
+            : listFolder.call(api, id);
+      // Every task already has her paper.
+      for (const task of store.tasks()) {
+        if (!store.submissionFor(task.id, shiraId)) store.deleteTask(task.id);
+      }
+      const tasksNow = store.tasks().length;
+
+      const outcome = await sync.syncNow();
+
+      expect(store.submissionByDriveFile('x-1')).toBeUndefined();
+      expect(store.tasks().length).toBe(tasksNow);
+      expect(tasksNow).toBeLessThanOrEqual(before);
+      expect(report(outcome)).toContainEqual({
+        name: 'צילום',
+        result: 'skipped',
+        reason: 'no_open_task',
+        folder: 'תמונות',
+      });
+    });
+
     it('fills open tasks oldest file first', async () => {
       const a = store.createAssignment('פרק א')!;
       const b = store.createAssignment('פרק ב')!;

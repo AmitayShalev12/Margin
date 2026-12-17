@@ -224,6 +224,11 @@
   overflow-wrap: anywhere;
 }
 
+.found-folder {
+  font-weight: 400;
+  color: var(--c-ink-3);
+}
+
 .found-result {
   color: var(--c-ink-2);
 }

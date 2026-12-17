@@ -103,13 +103,20 @@
           <ul class="found">
             @for (file of folderReport()!.files; track $index) {
               <li class="found-row" [class]="'found-row is-' + file.result">
-                <span class="found-name" dir="auto">{{ file.name }}</span>
+                <span class="found-name" dir="auto">
+                  @if (file.folder) {
+                    <span class="found-folder">{{ file.folder }} /</span>
+                  }
+                  {{ file.name }}
+                </span>
                 <span class="found-result">
                   {{ resultLabel[file.result] }}
                   @if (file.task && file.result !== 'skipped') {
                     · {{ file.task }}
                   }
-                  @if (file.by === 'content') {
+                  @if (file.by === 'folder') {
+                    · לפי שם התיקייה
+                  } @else if (file.by === 'content') {
                     · לפי מה שכתוב בראש הקובץ
                   } @else if (file.by === 'order') {
                     · לפי הסדר, כי השם והקובץ לא אומרים איזו משימה
@@ -125,6 +132,7 @@
         @if (auth.isConnected()) {
           <p class="hint-line">
             כל קובץ בתיקייה שלה נכנס לעבודות שלה, למשימה ששמה כתוב בקובץ, או למשימה הבאה שעוד לא הגישה.
+            קובץ שבתוך תיקייה פנימית (למשל "רקע תאורטי") נכנס לשלב ששם התיקייה אומר, קובץ אחד מכל תיקייה.
           </p>
         }
       } @else {

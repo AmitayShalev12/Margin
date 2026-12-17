@@ -209,3 +209,43 @@ export function taskForContent<T extends { title: string }>(
   }
   return null;
 }
+
+/** Words that say nothing about which stage: "פרק", "כל", numbers and letters. */
+const FOLDER_FILLER = new Set(['פרק', 'כל', 'של', 'עם', 'את', 'על', 'קובץ', 'טופס']);
+
+/** A word as it is spelled either way: Hebrew is written with and without י and ו. */
+function bare(word: string): string {
+  return word.length > 3 ? word.replace(/[יו]/g, '') : word;
+}
+
+function stageWords(text: string): string[] {
+  return loose(text)
+    .split(' ')
+    .filter((w) => w.length > 1 && !/^\d+$/.test(w) && !FOLDER_FILLER.has(w))
+    .map(bare);
+}
+
+/**
+ * The task a folder inside a student's folder is for, by its name.
+ *
+ * A student keeps each stage in a folder of its own, named in her words:
+ * "רקע תאורטי" for "פרק א׳: כל הרקע התיאורטי". Every word that names the
+ * stage has to be in the folder's name, spelled with or without its י and ו;
+ * "פרק", "כל" and numbers do not count. A tie finds nothing.
+ */
+export function taskForFolder<T extends { title: string }>(
+  folderName: string,
+  tasks: readonly T[],
+): T | null {
+  const folder = new Set(stageWords(folderName));
+  if (!folder.size) return null;
+
+  let best: { task: T; words: number }[] = [];
+  for (const task of tasks) {
+    const words = stageWords(task.title);
+    if (!words.length || !words.every((w) => folder.has(w))) continue;
+    if (!best.length || words.length > best[0].words) best = [{ task, words: words.length }];
+    else if (words.length === best[0].words) best.push({ task, words: words.length });
+  }
+  return best.length === 1 ? best[0].task : null;
+}
