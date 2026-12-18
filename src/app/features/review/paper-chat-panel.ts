@@ -36,6 +36,7 @@ import { BidiText } from '../../shared/ui/bidi-text/bidi-text';
         @if (!turns().length) {
           <p class="chat-lead">
             אפשר לשאול כל דבר על העבודה הזו. ה־AI רואה את העבודה ואת ההערות שכבר עליה.
+            אם תגידי לו איך לבדוק מעכשיו, הוא יזכור את זה לבדיקות הבאות בקורס.
           </p>
           <div class="starters">
             @for (q of starters; track q) {
@@ -47,6 +48,14 @@ import { BidiText } from '../../shared/ui/bidi-text/bidi-text';
           <div class="turn" [class.is-hers]="turn.role === 'teacher'">
             <span class="who">{{ turn.role === 'teacher' ? 'את' : 'AI' }}</span>
             <p class="text"><app-bidi-text [value]="turn.text" /></p>
+            @if (turn.learned; as kept) {
+              <div class="learned" role="status">
+                <p class="learned-text"><strong>נשמר לבדיקות הבאות:</strong>&ngsp;<app-bidi-text [value]="kept.text" /></p>
+                <button type="button" class="btn btn-plain btn-sm" (click)="chat.forget(submissionId(), kept.ruleId)">
+                  לא לשמור
+                </button>
+              </div>
+            }
           </div>
         }
         @if (busy()) {
@@ -160,6 +169,25 @@ import { BidiText } from '../../shared/ui/bidi-text/bidi-text';
       font-size: var(--fs-base);
       line-height: 1.7;
       white-space: pre-line;
+    }
+    .learned {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--s-2);
+      margin-block-start: var(--s-1);
+      padding: var(--s-2) var(--s-3);
+      border: 1px solid var(--c-accent-line);
+      border-radius: var(--r-md);
+      background: var(--c-surface);
+    }
+    .learned-text {
+      margin: 0;
+      font-size: var(--fs-sm);
+      line-height: 1.6;
+    }
+    .learned .btn {
+      flex: 0 0 auto;
     }
     .thinking {
       margin: 0;

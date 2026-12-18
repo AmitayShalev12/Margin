@@ -27,6 +27,36 @@ export function toldRule(input: {
   return `${where}הוצעה ההערה: "${short}". המרצה ${decision} ואמרה: "${squeeze(input.said)}"`;
 }
 
+/**
+ * Whether something she said in a conversation about a paper may be kept as a
+ * rule. A rule goes out with other students' papers, so one that names this
+ * student, or carries a run of words from her paper, is not kept. The model is
+ * asked for neither; this is the check that it listened.
+ */
+export function keepableLesson(lesson: string, studentName: string, paper: readonly string[]): boolean {
+  const plain = (text: string) =>
+    text
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const said = plain(lesson);
+  if (!said) return false;
+
+  const words = said.split(' ');
+  const names = plain(studentName).split(' ').filter(Boolean);
+  // Both names, in either order: one alone is often an ordinary word.
+  if (names.length && names.every((n) => words.includes(n))) return false;
+
+  const text = ` ${paper.map(plain).join(' ')} `;
+  for (let i = 0; i + COPIED_WORDS <= words.length; i++) {
+    if (text.includes(` ${words.slice(i, i + COPIED_WORDS).join(' ')} `)) return false;
+  }
+  return true;
+}
+
+/** This many words in a row from the paper are its sentence, not her rule. */
+const COPIED_WORDS = 6;
+
 /** A note's kind as the kind of rule it becomes. Praise has no rule kind. */
 export function ruleKindFor(kind: AnnotationKind): CourseRuleKind {
   return kind === 'praise' ? 'other' : kind;

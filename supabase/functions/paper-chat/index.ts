@@ -10,7 +10,10 @@
  * Its own function, like `criterion-reply`, because it is a short answer and
  * not a marking pass. Her own key pays for it when she has set one.
  *
- * POST /paper-chat → { reply }
+ * What she says that holds for other papers too comes back as `lesson`, and
+ * the browser keeps it as one of her rules. Nothing is stored here.
+ *
+ * POST /paper-chat → { reply, lesson, lesson_kind }
  */
 import {
   Interaction,
@@ -35,15 +38,22 @@ export interface ChatRequest {
   assignment_title: string;
   /** What the stage is made of, as she listed it on her map. */
   assignment_brief: string | null;
+  /** Her rules for the course, so the answer follows them and no lesson repeats one. */
+  rules?: string[];
 }
+
+const LESSON_KINDS = ['structure', 'sources', 'language', 'formatting', 'content', 'other'];
 
 const SCHEMA: JsonSchema = {
   type: 'object',
   properties: {
     /** Addressed to her, in Hebrew. */
     reply: { type: 'string' },
+    /** Something she just said that holds for later papers; null most of the time. */
+    lesson: { type: 'string', nullable: true },
+    lesson_kind: { type: 'string', enum: LESSON_KINDS },
   },
-  required: ['reply'],
+  required: ['reply', 'lesson', 'lesson_kind'],
 };
 
 const INSTRUCTIONS = [
@@ -62,6 +72,18 @@ const INSTRUCTIONS = [
   '',
   'This is a continuing conversation. Reply to her last message, and do not',
   'restate what you already said.',
+  '',
+  'Her rules for the course are listed. Follow them in what you answer.',
+  '',
+  'Separately, `lesson`: when her LAST message tells you how she wants papers',
+  'checked from now on (what to look for, what to leave alone, what matters to',
+  'her, how to word notes), write it as one short rule in Hebrew, close to her',
+  'own words. Name the stage if she limited it to one. Otherwise null. A question,',
+  'thanks, or a remark about this paper alone is not a lesson, and neither is',
+  'anything you suggested that she did not confirm, or a rule already listed.',
+  'A lesson is sent along with other students\' papers: never put in it a',
+  'student\'s name or any sentence from this paper.',
+  '`lesson_kind` is the kind of rule it is; "other" when there is no lesson.',
 ].join('\n');
 
 export function prompt(body: ChatRequest): string {
@@ -69,6 +91,9 @@ export function prompt(body: ChatRequest): string {
     `# The course and the stage`,
     `${body.course_name} — ${body.assignment_title}`,
     body.assignment_brief ? `What this stage is made of: ${body.assignment_brief.split('\n').join(', ')}` : '',
+    ``,
+    `# Her rules for the course`,
+    body.rules?.length ? body.rules.map((r) => `- ${r}`).join('\n') : '(none)',
     ``,
     `# The notes already on the paper`,
     body.notes.length
@@ -247,7 +272,7 @@ Deno.serve(async (request: Request) => {
         );
       }
 
-      let parsed: { reply?: unknown };
+      let parsed: { reply?: unknown; lesson?: unknown; lesson_kind?: unknown };
       try {
         parsed = JSON.parse(outcome.text) as typeof parsed;
       } catch {
@@ -257,7 +282,14 @@ Deno.serve(async (request: Request) => {
       const reply = typeof parsed.reply === 'string' ? parsed.reply.trim() : '';
       if (!reply) return json({ error: 'bad_response', key_source: keySource }, 502, headers);
 
-      return json({ reply, key_source: keySource }, 200, { ...headers, 'Cache-Control': 'no-store' });
+      const lesson = typeof parsed.lesson === 'string' ? parsed.lesson.trim() : '';
+      const kind = LESSON_KINDS.includes(String(parsed.lesson_kind)) ? parsed.lesson_kind : 'other';
+
+      return json(
+        { reply, lesson: lesson || null, lesson_kind: lesson ? kind : null, key_source: keySource },
+        200,
+        { ...headers, 'Cache-Control': 'no-store' },
+      );
     }
 
     const errorBody = await response.text();

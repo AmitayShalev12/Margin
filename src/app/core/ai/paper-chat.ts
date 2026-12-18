@@ -2,7 +2,8 @@ import { Injectable, inject, signal } from '@angular/core';
 
 import { DataStore } from '../data/data-store';
 import { failureMessage } from './annotation-generator';
-import { UUID } from '../models';
+import { keepableLesson } from '../learning/told';
+import { CourseRuleKind, UUID } from '../models';
 import { callFunction } from '../supabase/function-call';
 import { SupabaseService } from '../supabase/supabase';
 
@@ -12,13 +13,19 @@ import { SupabaseService } from '../supabase/supabase';
  * She asked for it in the middle of checking: the AI had written very few
  * notes, and she wanted to ask it whether that was all, and what was missing.
  * What is sent is the paper, the notes already on it and the stage; nothing
- * about the student herself. Kept on this screen only, for this visit: a
- * question about a paper is asked while reading it.
+ * about the student herself is added to it.
+ *
+ * The conversation itself lives on this screen, for this visit. What she says
+ * in it that holds for other papers is kept: it becomes one of her rules for
+ * the course, which go with every later check. She asked for exactly that, and
+ * each one is shown to her as it is saved, with a way to undo it.
  */
 
 export interface ChatTurn {
   role: 'teacher' | 'model';
   text: string;
+  /** What was kept from what she said just before this answer. */
+  learned?: { ruleId: UUID; text: string };
 }
 
 /** As much of the paper as a marking pass sends; the question is usually about all of it. */
@@ -26,12 +33,19 @@ const MAX_BLOCKS = 400;
 
 /** What goes to the function. Exported so a test can see exactly what leaves the browser. */
 export interface PaperChatRequest {
-  messages: ChatTurn[];
+  messages: { role: ChatTurn['role']; text: string }[];
   notes: { kind: string; quote: string; body: string }[];
   blocks: { type: string; text: string }[];
   course_name: string;
   assignment_title: string;
   assignment_brief: string | null;
+  rules: string[];
+}
+
+interface ChatAnswer {
+  reply: string;
+  lesson?: string | null;
+  lesson_kind?: CourseRuleKind | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -72,6 +86,10 @@ export class PaperChat {
       course_name: course.name,
       assignment_title: task.title,
       assignment_brief: task.brief?.trim() || null,
+      rules: this.data
+        .courseRules()
+        .filter((r) => r.active)
+        .map((r) => r.body),
     };
   }
 
@@ -91,9 +109,16 @@ export class PaperChat {
     this.write(submissionId, messages);
     this._asking.set(submissionId);
     this._error.set(null);
+    const courseId = this.data.course()?.id;
     try {
-      const answer = await callFunction<{ reply: string }>(this.supabase, 'paper-chat', body);
-      this.write(submissionId, [...messages, { role: 'model', text: answer.reply }]);
+      const answer = await callFunction<ChatAnswer>(this.supabase, 'paper-chat', body);
+      // Rules are added to the course on screen: if she has moved to another, this is not its rule.
+      const learned =
+        courseId === this.data.course()?.id ? this.learn(submissionId, answer, body) : undefined;
+      this.write(submissionId, [
+        ...messages,
+        { role: 'model', text: answer.reply, ...(learned ? { learned } : {}) },
+      ]);
       return true;
     } catch (error) {
       this._error.set(failureMessage(error));
@@ -101,6 +126,34 @@ export class PaperChat {
     } finally {
       this._asking.set(null);
     }
+  }
+
+  /** Takes back something that was kept: the rule goes, the conversation stays. */
+  forget(submissionId: UUID, ruleId: UUID) {
+    this.data.deleteCourseRule(ruleId);
+    this.write(
+      submissionId,
+      this.thread(submissionId).map((t) =>
+        t.learned?.ruleId === ruleId ? { role: t.role, text: t.text } : t,
+      ),
+    );
+  }
+
+  private learn(
+    submissionId: UUID,
+    answer: ChatAnswer,
+    sent: PaperChatRequest,
+  ): ChatTurn['learned'] {
+    const lesson = answer.lesson?.trim();
+    if (!lesson || sent.rules.includes(lesson)) return undefined;
+
+    const studentId = this.data.submission(submissionId)?.student_id;
+    const student = this.data.students().find((s) => s.id === studentId);
+    const paper = this.data.roundFor(submissionId)?.document_blocks ?? [];
+    if (!keepableLesson(lesson, student?.full_name ?? '', paper.map((b) => b.text))) return undefined;
+
+    const rule = this.data.addCourseRule(answer.lesson_kind ?? 'other', lesson, 'teacher');
+    return rule ? { ruleId: rule.id, text: rule.body } : undefined;
   }
 
   clear(submissionId: UUID) {
