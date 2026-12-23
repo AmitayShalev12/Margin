@@ -1,11 +1,15 @@
 <div class="page">
   @if (course(); as opened) {
+  <!--
+    On every view of this tab, not only the list: she opened a group of rules
+    and looked for it there.
+  -->
+  <app-past-papers-panel (opened)="openLearned(opened.id)" />
   @if (section()) {
     <a class="btn btn-plain btn-sm kb-back" [routerLink]="['/courses', opened.id, 'rules']">
       לכל הכללים והחומרים
     </a>
   } @else {
-  <app-past-papers-panel (opened)="openLearned(opened.id)" />
   <div class="take-rules">
     @if (takingRules()) {
       <div class="card take-rules-card">
