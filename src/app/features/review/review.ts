@@ -1,3 +1,5 @@
+import { WordCopy } from '../../core/export/word-copy';
+import { NotesToDrive } from '../../shared/ui/notes-to-drive/notes-to-drive';
 import { PaperChatPanel } from './paper-chat-panel';
 import { runChecks } from '../../core/checks/checks';
 import {
@@ -114,7 +116,7 @@ function commentCount(n: number): string {
 @Component({
   selector: 'app-review',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CountPipe, NgTemplateOutlet, RouterLink, BidiText, PaperChatPanel, ReliabilityPanel, Working],
+  imports: [CountPipe, NgTemplateOutlet, RouterLink, BidiText, NotesToDrive, PaperChatPanel, ReliabilityPanel, Working],
   templateUrl: './review.html',
   styleUrl: './review.scss',
 })
@@ -255,6 +257,7 @@ export class Review {
     this.approvingRest.set(false);
     this.composing.set(null);
     this.picking.set(false);
+    this.copyOpen.set(false);
     this.activeId.set(null);
     this.ownBody.set('');
     this.selectionError.set(null);
@@ -722,6 +725,11 @@ export class Review {
 
   /** The conversation with the AI about this paper, beside it. */
   protected readonly chatOpen = signal(false);
+
+  /** Saving a copy with the notes to the student's Drive folder. */
+  protected readonly copyOpen = signal(false);
+  private readonly word = inject(WordCopy);
+  protected readonly canCopy = computed(() => this.word.canCopy(this.submission().id));
 
   /** She pressed "add a note" and the paper waits for her to mark a sentence. */
   protected readonly picking = signal(false);

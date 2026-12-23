@@ -31,6 +31,7 @@ import {
   GOOGLE_SHORTCUT_MIME,
 } from './drive-types';
 import { GoogleDriveAuth } from './google-auth';
+import { NOTES_FOR } from './notes-copy';
 
 /**
  * Why a file in the folder produced no submission.
@@ -107,7 +108,9 @@ export type OwnFileSkip =
   /** In an inner folder, and not a document: a picture, a spreadsheet, a recording. */
   | 'not_a_document'
   /** She removed this file from the student's papers. */
-  | 'removed_by_teacher';
+  | 'removed_by_teacher'
+  /** The student works in the copy with the notes now, and that is what is read. */
+  | 'continues_in_copy';
 
 /** A file in a student's folder, and the inner folder it sits in, if any. */
 export interface FolderEntry {
@@ -659,6 +662,11 @@ export class SyncService {
       // She removed it; reaching it another way does not make it a paper again.
       if (this.isIgnored(file.id)) continue;
       seen.add(file.id);
+      const copy = await this.takeCopy(file, claimed);
+      if (copy) {
+        if (copy !== 'ours') outcome.updated++;
+        continue;
+      }
 
       const result = await this.ingest(file, claimed, source, assignment, studentId);
 
@@ -749,6 +757,48 @@ export class SyncService {
     return this.store.students().some((s) => s.ignored_files?.some((f) => f.id === fileId));
   }
 
+  private isReplaced(fileId: string): boolean {
+    return this.store
+      .students()
+      .some((s) => s.ignored_files?.some((f) => f.id === fileId && f.replaced));
+  }
+
+  /**
+   * What to do with a copy Margin saved with the teacher's notes in it.
+   *
+   * As Margin left it, it is not a paper and is passed over. Once the student
+   * has changed its text it is the paper: she opened the file with the notes
+   * and corrected it there, as anyone would. It becomes the next round of the
+   * same paper, and the file it was copied from is not read any more.
+   * Null when the file is no such copy, or is already the paper being read.
+   */
+  private async takeCopy(
+    file: DriveFile,
+    claimed: Set<string>,
+  ): Promise<'ours' | { task: string | undefined } | null> {
+    const paperId = file.appProperties?.[NOTES_FOR];
+    if (!paperId) return null;
+    const paper = this.store.submission(paperId);
+    if (!paper) return 'ours';
+    if (paper.drive_file_id === file.id) return null;
+    if (file.lastModifyingUser?.me !== false) return 'ours';
+
+    // Answering a note changes the file and not the paper.
+    const letters = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, '');
+    const now = await this.readDocument(file);
+    if (!now || letters(now.text) === letters(this.store.roundFor(paper.id)?.document_text)) return 'ours';
+
+    if (paper.drive_file_id) {
+      this.store.markFileReplaced(paper.student_id, {
+        id: paper.drive_file_id,
+        name: paper.drive_file_name ?? '',
+      });
+    }
+    await this.update(file, paper, { adopting: true });
+    claimed.add(paper.id);
+    return { task: this.store.assignmentById(paper.assignment_id)?.title };
+  }
+
   private async ingestOwnFolder(
     listing: readonly FolderEntry[],
     studentId: string,
@@ -785,9 +835,23 @@ export class SyncService {
         report.files.push({
           name: file.name ?? file.id,
           result: 'skipped',
-          reason: 'removed_by_teacher',
+          reason: this.isReplaced(file.id) ? 'continues_in_copy' : 'removed_by_teacher',
           ...(listed.folder ? { folder: listed.folder } : {}),
         });
+        continue;
+      }
+      const copy = await this.takeCopy(file, claimed);
+      if (copy) {
+        seen.add(file.id);
+        if (copy !== 'ours') {
+          outcome.updated++;
+          report.files.push({
+            name: file.name ?? file.id,
+            result: 'updated',
+            task: copy.task,
+            ...(listed.folder ? { folder: listed.folder } : {}),
+          });
+        }
         continue;
       }
       // Also in the course folder or shared: already handled this sync, but still listed here.
@@ -795,6 +859,8 @@ export class SyncService {
       seen.add(file.id);
       files.push({ file, folder: listed.folder });
     }
+    // A paper whose copy was taken just now, listed before the copy was reached.
+    files.splice(0, files.length, ...files.filter((f) => !this.isReplaced(f.file.id)));
     files.sort((a, b) => (a.file.createdTime ?? '').localeCompare(b.file.createdTime ?? ''));
 
     /**

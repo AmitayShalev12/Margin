@@ -88,6 +88,8 @@ export class StudentPage {
         return 'מהתיקייה הזו נלקח קובץ אחר, החדש ביותר. אם זה הקובץ הנכון, אפשר להוסיף אותו ידנית.';
       case 'no_open_task':
         return 'לכל המשימות כבר יש לה עבודה, ושם התיקייה לא אומר לאיזה שלב הקובץ שייך.';
+      case 'continues_in_copy':
+        return 'התלמידה ממשיכה לעבוד בעותק עם ההערות שלך, ומשם נקראת העבודה.';
       case 'removed_by_teacher':
         return 'הסרת את הקובץ הזה, אז הוא לא נכנס שוב.';
       case 'not_a_document':
@@ -252,7 +254,9 @@ export class StudentPage {
   }
 
   /** Files she removed before, to take back if one was hers after all. */
-  protected readonly removedFiles = computed(() => this.student()?.ignored_files ?? []);
+  protected readonly removedFiles = computed(() =>
+    (this.student()?.ignored_files ?? []).filter((f) => !f.replaced),
+  );
 
   protected takeBack(fileId: string) {
     this.data.takeFileBack(this.studentId(), fileId);

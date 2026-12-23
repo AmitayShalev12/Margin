@@ -145,6 +145,14 @@ describe('her notes as real Word comments in the student\'s file', () => {
     ]);
   });
 
+  it('puts two notes on the same words, both of them', async () => {
+    const second = { ...notes[1], id: 'c', body: 'ומה המובהקות?' };
+    const out = await docxWithComments(studentDocx(), [notes[1], second], 'ליאורה חייבי');
+    const back = await readDocxComments(buffer(out.bytes));
+    expect(out.unplaced).toEqual([]);
+    expect(back.comments.map((c) => c.quote)).toEqual(['הקשר חזק מאוד', 'הקשר חזק מאוד']);
+  });
+
   it('returns a note whose words are no longer in the file, and places the rest', async () => {
     const gone = { id: 'c', quote: 'משפט שהתלמידה מחקה', body: 'לנסח מחדש' };
     const out = await docxWithComments(studentDocx(), [gone, notes[1]], 'ליאורה חייבי');

@@ -24,8 +24,9 @@ const FILE_FIELDS =
   // case; `shortcutDetails` is how a listing entry admits it is a pointer
   // rather than the work itself.
   'ownedByMe,shortcutDetails(targetId,targetMimeType),' +
-  'owners(displayName,emailAddress),lastModifyingUser(displayName,emailAddress),' +
-  'sharingUser(displayName,emailAddress)';
+  'owners(displayName,emailAddress),lastModifyingUser(displayName,emailAddress,me),' +
+  // How a copy Margin saved with her notes is told from a paper.
+  'sharingUser(displayName,emailAddress),appProperties';
 
 /** Drive caps revision pages at 1000; anything longer is genuinely unusual. */
 const REVISION_PAGE_SIZE = 1000;

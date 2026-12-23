@@ -56,7 +56,9 @@ function paragraphText(p: Element): string {
   return textRuns(p)
     .filter((r) => nearestParagraph(r) === p)
     .map(runText)
-    .join('');
+    .join('')
+    // One character for one, so offsets still hold.
+    .replace(/\u00a0/g, ' ');
 }
 
 function nearestParagraph(node: Element): Element | null {
@@ -198,10 +200,10 @@ export async function docxWithComments(
   const initials = initialsOf(author);
 
   for (const note of notes) {
-    const quote = note.quote.trim();
-    const home = paragraphs.find(
-      (p) => paragraphText(p).includes(quote) && !(taken.get(p) ?? []).includes(quote),
-    );
+    const quote = note.quote.trim().replace(/\u00a0/g, ' ');
+    const homes = paragraphs.filter((p) => paragraphText(p).includes(quote));
+    // All taken means two notes on the same words: both go there, as in Word.
+    const home = homes.find((p) => !(taken.get(p) ?? []).includes(quote)) ?? homes[0];
     if (!home || !anchor(doc, home, quote, nextId)) {
       unplaced.push(note);
       continue;

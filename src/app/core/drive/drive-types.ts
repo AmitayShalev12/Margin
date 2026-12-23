@@ -17,6 +17,8 @@ export const GOOGLE_SHORTCUT_MIME = 'application/vnd.google-apps.shortcut';
 export interface DriveUser {
   displayName?: string;
   emailAddress?: string;
+  /** Whether this is the connected account. */
+  me?: boolean;
 }
 
 export interface DriveFile {
@@ -43,6 +45,10 @@ export interface DriveFile {
   owners?: DriveUser[];
   lastModifyingUser?: DriveUser;
   sharingUser?: DriveUser;
+  /** Margin's own marks on files it made. Nobody else sees them. */
+  appProperties?: Record<string, string>;
+  /** Drive's own checksum of an uploaded file's bytes. */
+  sha256Checksum?: string;
 }
 
 export interface DriveFileList {

@@ -460,6 +460,66 @@ describe('SyncService', () => {
       expect(store.submissionByDriveFile('both')).toBeUndefined();
     });
 
+    describe('the copy Margin saved with the notes in it', () => {
+      const original = () => shiraFile({ id: 'orig', name: 'הצעה' });
+      const copyOf = (paperId: string, me: boolean) =>
+        shiraFile({
+          id: 'copy',
+          name: 'הצעה - עם הערות.docx',
+          modifiedTime: '2026-12-24T08:00:00.000Z',
+          appProperties: { marginNotesFor: paperId },
+          lastModifyingUser: { me },
+        });
+
+      it('is not a paper while nobody has worked in it', async () => {
+        own([original()]);
+        await sync.syncNow();
+        const paper = store.submissionByDriveFile('orig')!;
+        const [papers, tasks] = [store.submissions().length, store.tasks().length];
+
+        own([original(), copyOf(paper.id, true)]);
+        await sync.syncNow();
+
+        expect(store.submissions().length).toBe(papers);
+        expect(store.tasks().length).toBe(tasks);
+        expect(store.submission(paper.id)?.drive_file_id).toBe('orig');
+      });
+
+      it('is still not one when the student only answered a note', async () => {
+        own([original()]);
+        await sync.syncNow();
+        const paper = store.submissionByDriveFile('orig')!;
+
+        own([original(), copyOf(paper.id, false)]);
+        await sync.syncNow();
+        expect(store.submission(paper.id)?.drive_file_id).toBe('orig');
+      });
+
+      it('becomes the next version once she corrects the paper in it, and the old file is left', async () => {
+        own([original()]);
+        await sync.syncNow();
+        const paper = store.submissionByDriveFile('orig')!;
+        store.setSubmissionStatus(paper.id, 'notes_sent');
+        const papers = store.submissions().length;
+
+        own([original(), copyOf(paper.id, false)]);
+        api.body = 'הטקסט אחרי התיקונים שלה.';
+        await sync.syncNow();
+
+        const now = store.submission(paper.id)!;
+        expect(now.drive_file_id).toBe('copy');
+        expect(now.current_round).toBe(paper.current_round + 1);
+        expect(store.roundFor(paper.id)?.document_text).toContain('אחרי התיקונים');
+        expect(store.submissions().length).toBe(papers);
+
+        // And stays so: the original does not come back as another paper.
+        const outcome = await sync.syncNow();
+        expect(store.submissions().length).toBe(papers);
+        expect(store.submission(paper.id)?.current_round).toBe(now.current_round);
+        expect(report(outcome)).toContainEqual({ name: 'הצעה', result: 'skipped', reason: 'continues_in_copy' });
+      });
+    });
+
     it('takes no picture from an inner folder, and makes no station for it', async () => {
       const before = store.tasks().length;
       const listFolder = api.listFolder;

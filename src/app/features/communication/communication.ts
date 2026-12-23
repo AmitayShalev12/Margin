@@ -5,6 +5,7 @@ import { EmailGenerator, standsBehind } from '../../core/communication/email-gen
 import { DataStore } from '../../core/data/data-store';
 import { CommentPoster } from '../../core/drive/comment-poster';
 import { WordCopy } from '../../core/export/word-copy';
+import { NotesToDrive } from '../../shared/ui/notes-to-drive/notes-to-drive';
 import { GoogleDriveAuth } from '../../core/drive/google-auth';
 import { UUID } from '../../core/models';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
@@ -46,7 +47,7 @@ export function mailtoUrl(to: string, subject: string, body: string): string {
 @Component({
   selector: 'app-communication',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, PageHeader, RouterLink, BidiText],
+  imports: [NgTemplateOutlet, PageHeader, RouterLink, BidiText, NotesToDrive],
   templateUrl: './communication.html',
   styleUrl: './communication.scss',
 })
@@ -346,23 +347,16 @@ export class Communication {
 
   // -- a Word file: her notes as Word comments, in a copy ----------------------
 
-  protected readonly word = inject(WordCopy);
+  private readonly word = inject(WordCopy);
   protected readonly isWord = computed(() => {
     const submission = this.submission();
     return !!submission && this.word.isWord(submission.id);
   });
-  protected readonly wordNotes = computed(() => {
+  /** A Word file or a Google Doc: the notes can go on a copy of it. */
+  protected readonly canCopy = computed(() => {
     const submission = this.submission();
-    // Read so the count follows her decisions as she makes them.
-    this.data.annotations();
-    return submission ? this.word.notes(submission.id).length : 0;
+    return !!submission && this.word.canCopy(submission.id);
   });
-  protected readonly wordAuthor = signal(this.word.author());
-
-  protected async downloadWord() {
-    const submission = this.submission();
-    if (submission) await this.word.download(submission.id, this.wordAuthor());
-  }
 
   /** Adds her comments to the student's document. */
   protected async postComments() {

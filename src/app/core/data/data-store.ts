@@ -2616,6 +2616,14 @@ export class DataStore {
     this.deleteSubmission(id);
   }
 
+  /** The student went on in the copy with the notes; the sync stops reading the old file. */
+  markFileReplaced(studentId: UUID, file: { id: string; name: string }) {
+    this.writeIgnoredFiles(studentId, (list) => [
+      ...list.filter((f) => f.id !== file.id),
+      { ...file, replaced: true },
+    ]);
+  }
+
   /** Lets the sync take a removed file again. Its old notes are gone. */
   takeFileBack(studentId: UUID, fileId: string) {
     this.writeIgnoredFiles(studentId, (list) => list.filter((f) => f.id !== fileId));

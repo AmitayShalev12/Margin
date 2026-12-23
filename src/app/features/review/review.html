@@ -522,6 +522,16 @@
       </button>
     } @else {
       <span class="send-hint">{{ sendHint() }}</span>
+      @if (canCopy()) {
+        <button
+          type="button"
+          class="btn btn-ghost"
+          [attr.aria-expanded]="copyOpen()"
+          (click)="copyOpen.set(!copyOpen())"
+        >
+          שמירת ההערות בדרייב
+        </button>
+      }
       <!--
         Says what it does. It used to read "שליחת ההערות ל…" and send nothing —
         it marked the submission as sent and went back to the list, so a review
@@ -603,6 +613,17 @@
   Her own note. At the top level and fixed, so it opens where she is reading
   and not at the end of the paper.
 -->
+<!-- Her notes on the paper itself, in the student's folder, from where she finishes. -->
+@if (copyOpen() && canCopy() && !composing()) {
+  <section class="copy-panel" role="dialog" aria-labelledby="copy-title">
+    <header class="copy-head">
+      <h2 id="copy-title" class="copy-title">ההערות על העבודה, בדרייב</h2>
+      <button type="button" class="btn btn-plain btn-sm" (click)="copyOpen.set(false)">סגירה</button>
+    </header>
+    <app-notes-to-drive [submissionId]="submission().id" />
+  </section>
+}
+
 <!-- Asking the AI about this paper, while it stays open to read. -->
 @if (chatOpen()) {
   <app-paper-chat-panel [submissionId]="submission().id" (closed)="chatOpen.set(false)" />

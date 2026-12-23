@@ -12,6 +12,8 @@ export interface StudentRosterDetails {
 export interface IgnoredFile {
   id: string;
   name: string;
+  /** Not removed: the student went on working in the copy with the notes instead. */
+  replaced?: boolean;
 }
 
 export interface Student extends Timestamped, OwnedByTeacher {

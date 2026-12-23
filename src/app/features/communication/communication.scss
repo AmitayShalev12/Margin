@@ -249,14 +249,7 @@
   margin-block-end: var(--s-2);
 }
 
-.word-author {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  font-size: var(--fs-sm);
-  color: var(--c-ink-2);
-
-  .control {
-    inline-size: 12rem;
-  }
+// The notes card and the email card, one above the other.
+.post + .card {
+  margin-block-start: var(--s-4);
 }

@@ -1093,3 +1093,33 @@
   margin-block-end: var(--s-3);
   font-size: var(--fs-sm);
 }
+
+// -- her notes, saved on the paper in Drive -----------------------------------
+
+.copy-panel {
+  position: fixed;
+  z-index: 27;
+  inset-inline: 0;
+  inset-block-end: calc(2 * 12px + 2.75rem + var(--s-3) + var(--bottom-nav-h) + var(--safe-bottom));
+  inline-size: min(44rem, calc(100% - 2 * var(--s-4)));
+  max-block-size: 60vh;
+  overflow-y: auto;
+  margin-inline: auto;
+  padding: var(--s-4);
+  border: 1px solid var(--c-accent-line);
+  border-radius: var(--r-md);
+  background: var(--c-surface);
+  box-shadow: var(--sh-3);
+}
+
+.copy-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-end: var(--s-2);
+}
+
+.copy-title {
+  margin: 0;
+  font-size: var(--fs-md);
+}
