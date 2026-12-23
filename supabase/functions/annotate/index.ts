@@ -133,7 +133,9 @@ Write every comment in Hebrew, in her voice. The examples of her own writing lat
 
 Precision, not coverage. Write only the notes she would write herself and could send to the student as they are. Every note she has to rewrite or delete is double work for her. When in doubt, leave it out.
 
-What to comment on comes first from her rules for this course and from what she commented on in the examples of her writing, and from the stage this paper was handed in for. Judge the paper for that stage: do not ask for chapters, results or polish that belong to a later stage. Where her rules say what she checks at this stage, check that.
+What to comment on comes first from her rules for this course and from what she commented on in the examples of her writing, and from the stage this paper was handed in for. Judge the paper for that stage: do not ask for chapters, results or polish that belong to a later stage. Where her rules say what she checks at this stage, check that. A rule that names a stage applies at that stage only.
+
+The seminar is handed in piece by piece. The stage's name often does not say which piece ("משימה 5"); then the paper's own headings do. A paper headed as the first chapter of the theoretical background is that chapter and nothing more. Never say, in a comment or in the paragraph at the end, that a chapter or section which is not in it is missing or should be added: no hypotheses, method, results, or further parts of the background. She has asked for this more than once. Something missing is worth a note only when it belongs inside a part that was handed in.
 
 Each note names one concrete problem in the quoted words and, where she would, what to do about it. Never write:
 - generic openers and fillers: "חשוב לציין", "כדאי לשקול", "מומלץ להרחיב", "ניתן לשפר", "יש לשים לב"
@@ -410,7 +412,7 @@ function documentMessage(body: AnnotateRequest): string {
   if (body.part && body.part.total > 1) {
     notes.push(
       `This is part ${body.part.index} of ${body.part.total} of a longer paper. ` +
-        `Comment on what is in this part with the same full coverage, and do not ` +
+        `Comment on what is in this part by the same rules, and do not ` +
         `remark that the paper is incomplete: the rest is being read separately. ` +
         `Keep the paragraph for the teacher to one sentence about this part.`,
     );
@@ -424,7 +426,23 @@ function documentMessage(body: AnnotateRequest): string {
   }
   const preface = notes.length ? `${notes.join('\n')}\n\n` : '';
 
-  return `${preface}Student: ${body.student_name}. Revision round ${body.round_number}.\n\nThe paper:\n\n${blocks}`;
+  /**
+   * Her rules again, after the paper. They come first in a prompt whose paper
+   * can run to forty pages, and she found the same thing noted again after
+   * she had asked for it not to be.
+   */
+  const hers = body.rules.filter((r) => r.origin === 'teacher');
+  const check =
+    body.comments === false
+      ? ''
+      : `\n\nBefore you answer, go over your comments and the closing paragraph once more. ` +
+        `Drop anything that asks for a part of the work which was not handed in` +
+        (hers.length
+          ? `, and anything that goes against one of her rules:\n` +
+            hers.map((r) => `- ${r.body}`).join('\n')
+          : '.');
+
+  return `${preface}Student: ${body.student_name}. Revision round ${body.round_number}.\n\nThe paper:\n\n${blocks}${check}`;
 }
 
 // ---------------------------------------------------------------------------

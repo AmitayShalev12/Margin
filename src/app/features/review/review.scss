@@ -821,8 +821,18 @@
 // -- a comment she writes herself --------------------------------------------
 
 .selection-error {
-  margin: var(--s-3) 0 0;
-  font-size: var(--fs-sm);
+  position: fixed;
+  z-index: 27;
+  inset-inline: 0;
+  inset-block-end: calc(2 * 12px + 2.75rem + var(--s-3) + var(--bottom-nav-h) + var(--safe-bottom));
+  inline-size: fit-content;
+  max-inline-size: calc(100% - 2 * var(--s-4));
+  margin: 0 auto;
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-md);
+  background: var(--c-surface);
+  box-shadow: var(--sh-3);
   color: var(--c-danger);
 }
 
@@ -896,13 +906,28 @@
 }
 
 // Her own note: a button above the paper, and a line saying what to do next.
+// Stays in reach all the way down the paper: at the top only, adding a note
+// in the middle looked impossible.
 .own-start {
+  position: sticky;
+  inset-block-start: calc(3.25rem + var(--s-2));
+  z-index: 15;
+  inline-size: fit-content;
+  padding: var(--s-1);
+  border-radius: var(--r-md);
+  background: var(--c-surface);
+  box-shadow: var(--sh-2);
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--s-3);
   margin-block-end: var(--s-4);
   min-block-size: 2.5rem;
+
+  // Its room is kept while she writes, so the sentence she marked does not move.
+  &.is-away {
+    visibility: hidden;
+  }
 
   &.is-picking {
     padding: var(--s-2) var(--s-4);

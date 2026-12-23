@@ -29,68 +29,63 @@ export type SelectionAnchor =
   { ok: true; anchor: TextAnchor } | { ok: false; reason: SelectionRefusal };
 
 /**
- * The block's text with runs of whitespace collapsed, plus a map back.
+ * The text without its whitespace, plus a map back.
  *
  * `map[i]` is the offset in the original text of the character that ended up
- * at `i`. A selection dragged across a line break arrives with a newline in
- * it, and the paragraph it came from may have none — comparing the two
- * directly would fail on text that plainly matches.
+ * at `i`. A selection arrives with line breaks and spaces the paragraph may
+ * not have, so the two are compared by their letters alone.
  */
-function collapse(text: string): { flat: string; map: number[] } {
-  const out: string[] = [];
+function letters(text: string): { flat: string; map: number[] } {
   const map: number[] = [];
-  let space = false;
-
+  let flat = '';
   for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    if (/\s/.test(char)) {
-      if (space || out.length === 0) continue;
-      out.push(' ');
-      map.push(i);
-      space = true;
-    } else {
-      out.push(char);
-      map.push(i);
-      space = false;
-    }
+    if (/\s/.test(text[i])) continue;
+    flat += text[i];
+    map.push(i);
   }
-
-  // A trailing space belongs to nothing.
-  if (out.length && out[out.length - 1] === ' ') {
-    out.pop();
-    map.pop();
-  }
-
-  return { flat: out.join(''), map };
+  return { flat, map };
 }
 
+const WORD = /[\p{L}\p{N}]/u;
+
+/**
+ * @param before The paragraph's text up to where the selection starts, when
+ *   known. It says which one she meant when the same words appear twice.
+ */
 export function anchorFromSelection(
   blocks: readonly DocumentBlock[],
   blockId: string | null,
   selected: string,
+  before?: string,
 ): SelectionAnchor {
-  const wanted = collapse(selected).flat;
+  const wanted = letters(selected).flat;
   if (!wanted) return { ok: false, reason: 'empty' };
 
   const index = blocks.findIndex((b) => b.id === blockId);
   if (index === -1) return { ok: false, reason: 'no_block' };
 
   const block = blocks[index];
-  const { flat, map } = collapse(block.text);
+  const { flat, map } = letters(block.text);
 
-  const at = flat.indexOf(wanted);
-  if (at === -1) return { ok: false, reason: 'not_found' };
+  const places: number[] = [];
+  for (let i = flat.indexOf(wanted); i !== -1; i = flat.indexOf(wanted, i + 1)) places.push(i);
+  if (!places.length) return { ok: false, reason: 'not_found' };
 
   /**
-   * Two identical spans in one paragraph give no way to know which she meant.
+   * Two identical spans in one paragraph, and nothing to say which she meant.
    * Refused rather than guessed: an anchor on the wrong occurrence puts her
    * comment beside a sentence she was not reading.
    */
-  if (flat.indexOf(wanted, at + 1) !== -1) return { ok: false, reason: 'ambiguous' };
+  if (places.length > 1 && before === undefined) return { ok: false, reason: 'ambiguous' };
+  const from = before === undefined ? places[0] : letters(before).flat.length;
+  const at = places.reduce((best, p) => (Math.abs(p - from) < Math.abs(best - from) ? p : best));
 
-  const start = map[at];
+  let start = map[at];
   // `end` is exclusive, so it is one past the last character's real offset.
-  const end = map[at + wanted.length - 1] + 1;
+  let end = map[at + wanted.length - 1] + 1;
+  // A drag rarely starts and stops exactly between words: half a word becomes the whole of it.
+  while (start > 0 && WORD.test(block.text[start]) && WORD.test(block.text[start - 1])) start--;
+  while (end < block.text.length && WORD.test(block.text[end - 1]) && WORD.test(block.text[end])) end++;
 
   return {
     ok: true,
@@ -111,6 +106,6 @@ export function anchorFromSelection(
 export const SELECTION_REFUSAL: Record<SelectionRefusal, string> = {
   empty: 'לא נבחר טקסט.',
   no_block: 'אפשר לסמן רק בתוך העבודה עצמה.',
-  not_found: 'אפשר לסמן רק בתוך פסקה אחת. סימנת קטע שעובר בין פסקאות.',
+  not_found: 'לא הצלחתי לזהות את הקטע שסימנת. אפשר לסמן שוב, בתוך פסקה אחת.',
   ambiguous: 'הקטע הזה מופיע פעמיים בפסקה. אפשר לסמן קצת יותר כדי שיהיה ברור לאיזה מהם התכוונת.',
 };

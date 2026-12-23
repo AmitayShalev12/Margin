@@ -425,7 +425,7 @@ describe('a term with five students and five papers each', () => {
     add!.click();
     fixture.detectChanges();
     const after = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(after).toContain('לסמן בעבודה');
+    expect(after).toContain('לסמן עם העכבר');
     expect((fixture.nativeElement as HTMLElement).querySelector('.document.is-picking')).not.toBeNull();
     fixture.destroy();
   }, 30000);

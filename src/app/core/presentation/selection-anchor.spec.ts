@@ -100,4 +100,31 @@ describe('anchoring what she selected', () => {
     if (!result.ok) return;
     expect(result.anchor.block_index).toBe(1);
   });
+
+  describe('a drag as hands make it', () => {
+    const PAPER = [
+      { id: 'p1', index: 0, type: 'paragraph' as const, text: 'האמפתיה חשובה. המורה פועל, כי האמפתיה חשובה (Huang et al., 2020).' },
+    ];
+    const quote = (selected: string, before?: string) => {
+      const r = anchorFromSelection(PAPER, 'p1', selected, before);
+      return r.ok ? [r.anchor.quote, r.anchor.start] : r.reason;
+    };
+
+    it('takes the occurrence she dragged over when the words appear twice', () => {
+      expect(quote('האמפתיה חשובה', '')).toEqual(['האמפתיה חשובה', 0]);
+      expect(quote('האמפתיה חשובה', 'האמפתיה חשובה. המורה פועל, כי ')).toEqual(['האמפתיה חשובה', 30]);
+      expect(quote('האמפתיה חשובה')).toBe('ambiguous');
+    });
+
+    it('takes whole words when the drag stops inside one', () => {
+      expect(quote('ורה פוע', 'האמפתיה חשובה. המ')).toEqual(['המורה פועל', 15]);
+    });
+
+    it('finds a span whose line breaks and spaces came out differently', () => {
+      expect(quote('חשובה\n (Huang  et al.,2020)', 'האמפתיה חשובה. המורה פועל, כי האמפתיה ')).toEqual([
+        'חשובה (Huang et al., 2020)',
+        38,
+      ]);
+    });
+  });
 });

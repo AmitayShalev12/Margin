@@ -409,7 +409,11 @@ export class Review {
    */
   protected readonly sections = computed<ViewSection[]>(() => {
     const open = this.openSections();
-    const annotations = this.live();
+    // Until she starts on the drafted batch only her own notes show: a note
+    // she has just written has to be there, whatever else is waiting.
+    const annotations = this.pendingSummary()
+      ? this.live().filter((a) => a.origin === 'teacher')
+      : this.live();
     const blocks = this.blocks();
 
     const all = sectionsOf(blocks);
@@ -750,17 +754,35 @@ export class Review {
    */
   protected captureSelection() {
     const selection = window.getSelection();
-    const text = selection?.toString() ?? '';
+    const raw = selection?.toString() ?? '';
 
     // A click with no drag is her reading, not writing. It clears nothing and
     // complains about nothing.
-    if (!text.trim()) return;
+    if (!raw.trim() || !selection?.rangeCount) return;
 
-    const node = selection?.anchorNode;
+    const node = selection.anchorNode;
     const element = node instanceof Element ? node : node?.parentElement;
-    const blockId = element?.closest('[data-block]')?.getAttribute('data-block') ?? null;
+    const block = element?.closest('[data-block]') ?? null;
+    const blockId = block?.getAttribute('data-block') ?? null;
 
-    const result = anchorFromSelection(this.blocks(), blockId, text);
+    /**
+     * Only the part inside the paragraph she started in. A drag that slips
+     * into the next one was refused, and the refusal was out of sight.
+     */
+    let text = raw;
+    let before: string | undefined;
+    if (block) {
+      const inside = selection.getRangeAt(0).cloneRange();
+      if (!block.contains(inside.startContainer)) inside.setStart(block, 0);
+      if (!block.contains(inside.endContainer)) inside.setEnd(block, block.childNodes.length);
+      text = inside.toString();
+      const lead = document.createRange();
+      lead.setStart(block, 0);
+      lead.setEnd(inside.startContainer, inside.startOffset);
+      before = lead.toString();
+    }
+
+    const result = anchorFromSelection(this.blocks(), blockId, text, before);
 
     if (!result.ok) {
       this.composing.set(null);
@@ -778,6 +800,16 @@ export class Review {
     this.picking.set(false);
     this.composing.set(result.anchor);
     this.ownBody.set('');
+  }
+
+  /**
+   * A drag that began in the paper, wherever the mouse is let go. In Hebrew a
+   * line ends at the margin, so the hand often stops outside the paper, and
+   * listening on the paper alone lost the selection without a word.
+   */
+  protected startSelecting() {
+    this.selectionError.set(null);
+    document.addEventListener('mouseup', () => this.captureSelection(), { once: true });
   }
 
   protected saveOwnComment() {
@@ -806,6 +838,8 @@ export class Review {
     // Shown landing. Without this the sentence simply acquires a faint tint at
     // the moment the selection disappears, which reads as nothing happening.
     this.reveal(written.id);
+    // She is already at the sentence: there is nowhere to go back to.
+    this.cameFrom.set(null);
   }
 
   protected cancelOwnComment() {

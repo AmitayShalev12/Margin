@@ -47,7 +47,7 @@
 
 <!-- Approving what is left in one press: beside the paper on a wide screen, above the list on a phone. -->
 <ng-template #rest>
-  @if (pendingCount() > 1) {
+  @if (pendingCount() > 1 && !pendingSummary()) {
     <div class="rest">
       @if (approvingRest()) {
         <span>לאשר את {{ pendingCount() }} ההערות שמחכות, כמו שהן?</span>
@@ -223,11 +223,10 @@
       Her own note, said as a button. A hint at the foot of the paper was the
       only way in, and she asked for a way to add notes that already existed.
     -->
-    @if (!composing()) {
-      <div class="own-start" [class.is-picking]="picking()">
+      <div class="own-start" [class.is-picking]="picking()" [class.is-away]="composing()">
         @if (picking()) {
           <span class="own-start-text" role="status">
-            עכשיו לסמן בעבודה, עם העכבר, את המשפט שעליו ההערה.
+            עכשיו לסמן עם העכבר, בכל מקום בעבודה, את המשפט שעליו ההערה.
           </span>
           <button type="button" class="btn btn-plain btn-sm" (click)="picking.set(false)">ביטול</button>
         } @else {
@@ -244,7 +243,6 @@
           </button>
         }
       </div>
-    }
 
     <div class="layout">
       <!-- The document itself. Comments live on the text, not beside a copy of it. -->
@@ -253,7 +251,7 @@
         listener sits on the article rather than on each run, because what she
         selects is a span of the paper and not any one element in it.
       -->
-      <article class="document" [class.is-picking]="picking()" (mouseup)="captureSelection()" (keyup)="captureSelection()">
+      <article class="document" [class.is-picking]="picking()" (mousedown)="startSelecting()" (keyup)="captureSelection()">
         @for (b of viewBlocks(); track b.id) {
           @if (b.isHeading) {
             @if (b.isTitle) {
@@ -292,19 +290,10 @@
           after you have done the thing that triggers it is a feature nobody
           finds.
         -->
-        <!--
-          Appears only once a selection has actually anchored. Everything else on
-          this screen began as a draft; this is the one thing she writes from
-          nothing, and it starts from the sentence rather than from a blank box.
-        -->
-        @if (selectionError(); as message) {
-          <p class="selection-error" role="alert">{{ message }}</p>
-        }
-
       </article>
 
       <!-- Desktop: the margin. -->
-      @if (viewport.isDesktop() && hasComments() && !pendingSummary()) {
+      @if (viewport.isDesktop() && sections().length) {
         <aside class="margin" aria-label="הערות">
           <ng-container [ngTemplateOutlet]="rest" />
           <!--
@@ -421,7 +410,7 @@
     </div>
 
     <!-- Mobile: the same comments, grouped under the document. -->
-    @if (!viewport.isDesktop() && hasComments() && !pendingSummary()) {
+    @if (!viewport.isDesktop() && sections().length) {
       <div class="mobile-groups">
         <div class="section-label">{{ counterText() }}</div>
         <ng-container [ngTemplateOutlet]="rest" />
@@ -617,6 +606,13 @@
 <!-- Asking the AI about this paper, while it stays open to read. -->
 @if (chatOpen()) {
   <app-paper-chat-panel [submissionId]="submission().id" (closed)="chatOpen.set(false)" />
+}
+
+<!-- Where she is reading. At the foot of the paper nobody halfway through it saw it. -->
+@if (!composing()) {
+  @if (selectionError(); as message) {
+    <p class="selection-error" role="alert">{{ message }}</p>
+  }
 }
 
 @if (composing(); as anchor) {
