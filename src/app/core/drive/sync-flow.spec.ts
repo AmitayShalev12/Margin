@@ -365,11 +365,16 @@ describe('SyncService', () => {
       });
     });
 
-    it('files nothing from inner folders by order, in a course whose stations are not her map', async () => {
+    /**
+     * Her real case: a student's folder with a folder per part of the work, in
+     * a course whose stations are "משימה 2"…"משימה 6". She saw one paper of
+     * hers where the student had handed in everything.
+     */
+    it('gives each inner folder that names no station a station of its own, the same one for every student', async () => {
       for (const n of [2, 3, 4, 5, 6]) store.createAssignment(`משימה ${n}`);
       const folder = (id: string, name: string) =>
         ({ id, name, mimeType: 'application/vnd.google-apps.folder' }) as DriveFile;
-      const names = ['טופס הצעת מחקר', 'מאמרים ממוקדים', 'מקורות - מאמרים', 'רקע תאורטי', 'שאלונים'];
+      const names = ['היכרות מאמר בסיס', 'הצעת מחקר', 'חלק תאורטי', 'מאמרים', 'מטלות זום'];
       const inside: Record<string, DriveFile[]> = {
         'shira-folder': names.map((n, i) => folder(`f-${i}`, n)),
       };
@@ -379,35 +384,40 @@ describe('SyncService', () => {
 
       const outcome = await sync.syncNow();
 
-      names.forEach((_, i) => expect(store.submissionByDriveFile(`in-${i}`)).toBeUndefined());
-      const reasons = report(outcome).map((f) => (f as { reason?: string }).reason);
-      expect(reasons.filter((r) => r === 'folder_no_stage')).toHaveLength(5);
+      // Every folder's paper is in, each under the station named after its folder.
+      names.forEach((n, i) => {
+        const paper = store.submissionByDriveFile(`in-${i}`);
+        expect(paper, n).toBeDefined();
+        expect(store.assignmentById(paper!.assignment_id)?.title).toBe(n);
+      });
+      // Never into "משימה 2".."משימה 6" by order.
+      expect(store.tasks().filter((t) => t.title.startsWith('משימה')).every((t) => !store.submissionFor(t.id, shiraId))).toBe(true);
+      expect(report(outcome).filter((f) => (f as { by?: string }).by === 'folder')).toHaveLength(5);
+
+      // A second sync makes no second station for the same folder.
+      const count = store.tasks().length;
+      await sync.syncNow();
+      expect(store.tasks().length).toBe(count);
     });
 
-    it('never makes a task for a file in an inner folder when every task is taken', async () => {
+    it('takes no picture from an inner folder, and makes no station for it', async () => {
       const before = store.tasks().length;
       const listFolder = api.listFolder;
       api.listFolder = async (id?: string) =>
         id === 'shira-folder'
           ? [{ id: 'f-x', name: 'תמונות', mimeType: 'application/vnd.google-apps.folder' } as DriveFile]
           : id === 'f-x'
-            ? [shiraFile({ id: 'x-1', name: 'צילום' })]
+            ? [{ ...shiraFile({ id: 'x-1', name: 'צילום.jpg' }), mimeType: 'image/jpeg' }]
             : listFolder.call(api, id);
-      // Every task already has her paper.
-      for (const task of store.tasks()) {
-        if (!store.submissionFor(task.id, shiraId)) store.deleteTask(task.id);
-      }
-      const tasksNow = store.tasks().length;
 
       const outcome = await sync.syncNow();
 
       expect(store.submissionByDriveFile('x-1')).toBeUndefined();
-      expect(store.tasks().length).toBe(tasksNow);
-      expect(tasksNow).toBeLessThanOrEqual(before);
+      expect(store.tasks().length).toBe(before);
       expect(report(outcome)).toContainEqual({
-        name: 'צילום',
+        name: 'צילום.jpg',
         result: 'skipped',
-        reason: 'no_open_task',
+        reason: 'not_a_document',
         folder: 'תמונות',
       });
     });

@@ -15,6 +15,7 @@ import {
 } from '../models';
 import { blocksToText, countWords, extractDocumentBlocks } from './docs-extract';
 import {
+  normaliseName,
   parseSubmissionName,
   searchPrefixes,
   taskForContent,
@@ -102,7 +103,9 @@ export type OwnFileSkip =
   /** In an inner folder, and every task already has a paper from her. */
   | 'no_open_task'
   /** In an inner folder whose name is no stage of the course, and the file does not say either. */
-  | 'folder_no_stage';
+  | 'folder_no_stage'
+  /** In an inner folder, and not a document: a picture, a spreadsheet, a recording. */
+  | 'not_a_document';
 
 /** A file in a student's folder, and the inner folder it sits in, if any. */
 export interface FolderEntry {
@@ -799,6 +802,11 @@ export class SyncService {
     for (const { file, folder } of files) {
       const name = file.name ?? file.id;
       const where = folder ? { folder } : {};
+      // An inner folder can hold pictures and spreadsheets; only a document is a paper.
+      if (folder !== null && !paperRank(file.mimeType) && !this.store.submissionByDriveFile(file.id)) {
+        report.files.push({ name, result: 'skipped', reason: 'not_a_document', ...where });
+        continue;
+      }
       if (folder !== null && chosen.get(folder) !== file.id) {
         report.files.push({ name, result: 'skipped', reason: 'more_in_folder', ...where });
         continue;
@@ -873,23 +881,29 @@ export class SyncService {
       const read = named ? undefined : await this.readDocument(file);
       const told = read ? taskForContent(read.blocks.map((b) => b.text), open) : null;
       /**
-       * A file in an inner folder is filed only by what names its stage: the
-       * folder, the file's name or its opening lines. Never by order: in a
-       * course whose stations are not her map's, each student's folders
-       * would land in "משימה 2", "משימה 3"… in whatever order they were
-       * made, a different stage for every student. And it never makes a task
-       * of its own; folders hold more than papers.
+       * A file in an inner folder whose name is no station of the course.
+       *
+       * Never filed by order: each student's folders would land in "משימה 2",
+       * "משימה 3"… in whatever order they were made. And not skipped either:
+       * she saw a student who had handed in everything shown with one paper.
+       * The folder's own name becomes a station, so the same folder in every
+       * student's Drive ("חלק תאורטי") lands in the same place, and she can
+       * rename or match it to her map later.
        */
+      let ownStation: Assignment | null = null;
       if (folder !== null && !named && !told) {
-        report.files.push({
-          name,
-          result: 'skipped',
-          reason: open.length ? 'folder_no_stage' : 'no_open_task',
-          ...where,
-        });
-        continue;
+        const title = folder.trim();
+        ownStation =
+          tasks.find((t) => normaliseName(t.title) === normaliseName(title)) ??
+          this.store.createAssignment(title);
+        if (!ownStation) continue;
+        if (this.store.submissionFor(ownStation.id, studentId)) {
+          report.files.push({ name, result: 'skipped', reason: 'task_taken', task: ownStation.title, ...where });
+          continue;
+        }
       }
       const target =
+        ownStation ??
         named ??
         told ??
         open[0] ??
@@ -910,7 +924,7 @@ export class SyncService {
         result: 'created',
         task: target.title,
         ...where,
-        ...(byFolder
+        ...(byFolder || ownStation
           ? { by: 'folder' as const }
           : named
             ? { by: 'name' as const }
