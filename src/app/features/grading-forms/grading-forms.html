@@ -1,5 +1,41 @@
 <div class="page">
   <app-page-header title="טופס הערכה" [subtitle]="subtitle()" />
+  <!--
+    Whose form this is, said first and large, and chosen from a list.
+    A row of a button per paper swapped the screen under her as she moved
+    along it, and nothing on the form said whose it was. She asked for a list
+    of names to choose from.
+  -->
+  @if (students().length) {
+    <div class="card chooser">
+      <h2 class="owner">
+        טופס הציון של {{ currentName() || '…' }}
+        @if (currentStage(); as stage) {
+          <span class="owner-stage">{{ stage }}</span>
+        }
+      </h2>
+      <div class="choose-row">
+        <label class="choose">
+          <span class="choose-label">התלמידה</span>
+          <select class="control" (change)="selectStudent($any($event.target).value)">
+            @for (s of students(); track s.id) {
+              <option [value]="s.id" [selected]="s.id === currentStudent()">{{ s.name }}</option>
+            }
+          </select>
+        </label>
+        @if (herPapers().length > 1) {
+          <label class="choose">
+            <span class="choose-label">העבודה</span>
+            <select class="control" (change)="select($any($event.target).value)">
+              @for (p of herPapers(); track p.id) {
+                <option [value]="p.id" [selected]="p.id === submissionId()">{{ p.stage || 'עבודה' }}</option>
+              }
+            </select>
+          </label>
+        }
+      </div>
+    </div>
+  }
 
   <!--
     Her rubric, read out of her own form.
@@ -139,25 +175,6 @@
     </p>
   }
 
-  @if (submissions().length > 1) {
-    <div class="picker" role="tablist" aria-label="בחירת עבודה">
-      @for (s of submissions(); track s.id) {
-        <button
-          type="button"
-          class="pick"
-          role="tab"
-          [class.is-active]="s.id === submissionId()"
-          [attr.aria-selected]="s.id === submissionId()"
-          (click)="select(s.id)"
-        >
-          <span class="pick-name">{{ s.name }}{{ s.stage ? ' · ' + s.stage : '' }}</span>
-          @if (s.lines) {
-            <span class="pick-count">{{ s.lines }}</span>
-          }
-        </button>
-      }
-    </div>
-  }
 
   <!--
     The score sheet.
@@ -172,11 +189,24 @@
   @if (sections().length) {
     <section class="card sheet">
       <div class="sheet-head">
-        <h2 class="sheet-title">ציון העבודה</h2>
+        <!--
+          A stage scored on part of the form has no grade of its own: its
+          sections are shown with no total, and the grade is the whole form's.
+        -->
+        <h2 class="sheet-title">
+          {{ standing()?.partOfForm ? 'הסעיפים שנבדקו בשלב: ' + standing()!.stage : 'ציון העבודה' }}
+        </h2>
+        <button type="button" class="btn btn-plain btn-sm" (click)="toggleAll()">
+          {{ allOpen() ? 'סגירת כל הסעיפים' : 'פתיחת כל הסעיפים' }}
+        </button>
         <button type="button" class="btn btn-plain btn-sm export" (click)="exportForm()">
           ייצוא לוורד
         </button>
-        @if (paperScore(); as paper) {
+        @if (standing()?.partOfForm) {
+          <span class="sheet-partial">
+            {{ totals().scored }} מתוך {{ totals().total }} סעיפים נוקדו
+          </span>
+        } @else if (paperScore(); as paper) {
           <span class="sheet-score">
             <strong>{{ paper.label }}</strong>
             <span class="sheet-percent">{{ paper.percent }}%</span>
@@ -344,7 +374,7 @@
                         <span class="criterion-score is-mine">לשיפוטך</span>
                       } @else {
                         <!-- Never 0/4. "Not read yet" and "worth nothing" are opposite findings. -->
-                        <span class="criterion-score is-empty">טרם</span>
+                        <span class="criterion-score is-empty">טרם נוקד</span>
                       }
                     </div>
 
@@ -472,6 +502,12 @@
                           argument is about, and changing it here is a move in
                           the argument rather than a separate act.
                         -->
+                        <!--
+                          Only once there is something to argue with: an
+                          explanation or a conversation. On an item nobody has
+                          scored, the box beside its name is the only one.
+                        -->
+                        @if (criterion.thread.length || criterion.rationale) {
                         <span class="thread-score">
                           <span class="thread-score-label">הניקוד:</span>
                           <input
@@ -493,6 +529,7 @@
                           />
                           <span class="out-of">/ {{ criterion.maxPoints }}</span>
                         </span>
+                        }
 
                         @if (criterion.thread.length) {
                           <button
@@ -553,6 +590,45 @@
         built from two of its three parts is not a draft of the grade, it is a
         wrong grade carrying the authority of a number.
       -->
+      <!--
+        Her whole form, across every stage. A stage is scored on its own
+        sections above; this is where each section stands now, and at which
+        stage it was last checked.
+      -->
+      @if (standing(); as st) {
+        @if (st.several && st.rows.length) {
+          <details class="standing">
+            <summary>
+              הטופס של {{ student() }} עד עכשיו:
+              @if (st.open) {
+                {{ st.open | count: 'סעיף אחד עוד לא נבדק' : '# סעיפים עוד לא נבדקו' : 'שני סעיפים עוד לא נבדקו' }}
+              } @else {
+                {{ st.points }}/{{ st.outOf }}
+              }
+            </summary>
+            <ul class="standing-rows">
+              @for (row of st.rows; track row.id) {
+                <li class="standing-row" [class.is-open]="!row.now">
+                  <span class="standing-name">{{ row.name }}</span>
+                  @if (row.now; as now) {
+                    <span class="standing-score">{{ now.points }}/{{ row.maxPoints }}</span>
+                    <span class="standing-stage">
+                      בשלב {{ now.stage }}
+                      @for (before of now.earlier; track $index) {
+                        · קודם {{ before.points }} בשלב {{ before.stage }}
+                      }
+                    </span>
+                  } @else {
+                    <span class="standing-score">—</span>
+                    <span class="standing-stage">עוד לא נבדק</span>
+                  }
+                </li>
+              }
+            </ul>
+          </details>
+        }
+      }
+
       @if (gradeParts().length) {
         <div class="final">
           <div class="final-parts">

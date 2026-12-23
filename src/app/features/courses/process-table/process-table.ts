@@ -19,7 +19,7 @@ type ColumnFilter = '' | 'yes' | 'no';
   template: `
     <section class="card summary" aria-labelledby="summary-title">
       <h2 id="summary-title" class="sub-title">איפה כל תלמידה אוחזת</h2>
-      <p class="hint">לחיצה על שם פותחת את הכרטיס של התלמידה: מה הגישה, מה חסר והציון בכל שלב.</p>
+      <p class="hint">לחיצה על שם פותחת את הכרטיס של התלמידה: מה הגישה, מה חסר, ואיפה עומד טופס ההערכה שלה.</p>
 
       @if (tasks().length) {
         <div class="wrap" tabindex="0" role="region" aria-label="סיכום משימות">
@@ -67,9 +67,6 @@ type ColumnFilter = '' | 'yes' | 'no';
                         <a [routerLink]="['/review', id]" [title]="cell.note ?? 'לעבודה'">
                           {{ cell.note ? 'באיחור' : 'הוגש' }}
                         </a>
-                        @if (cell.score; as score) {
-                          <span class="score">{{ score.points }}/{{ score.outOf }}</span>
-                        }
                       } @else {
                         <span class="missing">חסר</span>
                       }
@@ -203,30 +200,40 @@ export class ProcessTable {
             return {
               taskId: task.id,
               paperId: paper?.id ?? null,
-              score: paper ? this.data.paperScore(paper.id) : null,
               note: lateOne ? lateNote(task.title, lateOne.checked) : null,
             };
           }),
+          // Her one form, as it stands. A stage has no grade of its own.
+          form: this.data.formStanding(student.id, course.id),
         };
       });
   });
 
   /**
-   * The whole table as an Excel file: a row per student, a column per task.
+   * The whole table as an Excel file: a row per student.
    *
-   * A scored paper is its number, so the columns can be added up; a paper with
-   * no score yet says so, and a missing one is left empty.
+   * A column per stage says whether it came in. Then a column per section of
+   * her form, at the score it stands at now, and the total: the stages have no
+   * grades of their own to put in a column, and her form is the grade.
    */
   protected downloadGrades() {
     const now = new Date();
     const tasks = this.tasks();
+    const sections = this.allRows()[0]?.form.rows ?? [];
     const bytes = writeSheet(
-      ['שם', ...tasks.map((task, i) => `${i + 1}. ${task.title}`)],
+      [
+        'שם',
+        ...tasks.map((task, i) => `${i + 1}. ${task.title}`),
+        ...sections.map((r) => `${r.name} (${r.maxPoints})`),
+        'סה״כ בטופס עד עכשיו',
+        'סעיפים שעוד לא נבדקו',
+      ],
       this.allRows().map((row) => [
         row.name,
-        ...row.cells.map((cell) =>
-          cell.score ? cell.score.points : cell.paperId ? 'הוגש, בלי ציון' : null,
-        ),
+        ...row.cells.map((cell) => (cell.paperId ? (cell.note ? 'באיחור' : 'הוגש') : null)),
+        ...row.form.rows.map((r) => r.now?.points ?? null),
+        row.form.rows.length ? row.form.points : null,
+        row.form.rows.length ? row.form.open : null,
       ]),
       now,
     );

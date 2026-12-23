@@ -1,3 +1,4 @@
+import { TEST_RUBRIC } from '../core/god/fake-rubric';
 import { TestBed } from '@angular/core/testing';
 
 import { AnnotationGenerator } from '../core/ai/annotation-generator';
@@ -266,6 +267,10 @@ describe('a semester with three students', () => {
 
     expect(store.tasks().map((t) => t.title)).toEqual([...SEMINAR_STAGES]);
     expect(store.applyProposedRubrics()).toBe(15);
+    store.importRubric({ criteria: [...TEST_RUBRIC.criteria], weights: [...TEST_RUBRIC.weights] });
+    // Each stage is scored on its sections of her one rubric; the last on all of it.
+    expect(store.rubricFor(task(STAGE_1).id).map((c) => c.max_points)).toEqual([3, 2, 3]);
+    expect(store.rubricFor(task(SEMINAR_STAGES[15]).id)).toHaveLength(17);
     expect(store.stageRubric(task(STAGE_1).id).reduce((sum, c) => sum + (c.max_points ?? 0), 0)).toBe(100);
     // The last stage is the whole paper: it is marked with the course's general form.
     expect(store.stageRubric(task(SEMINAR_STAGES[15]).id)).toEqual([]);
@@ -456,17 +461,18 @@ describe('a semester with three students', () => {
 
     const request = annotateCalls().at(-1)!.body as unknown as AnnotateRequest;
     expect(request.scoring).toBe('scored');
-    expect(request.rubric.map((r) => r.max_points)).toEqual([30, 20, 30, 20]);
-    expect(store.paperScore(paper.id)).toEqual({ points: 80, outOf: 100 });
+    // 1.1, 1.2 and 1.3 of her rubric, each out of what it is worth there.
+    expect(request.rubric.map((r) => r.max_points)).toEqual([3, 2, 3]);
+    expect(store.paperScore(paper.id)).toEqual({ points: 6, outOf: 8 });
 
-    const [criterion] = store.stageRubric(task(STAGE_1).id);
-    store.setCriterionScore(paper.id, criterion.id, 30, 'הנושא ממוקד מאוד.');
-    expect(store.paperScore(paper.id)).toEqual({ points: 86, outOf: 100 });
+    const [criterion] = store.rubricFor(task(STAGE_1).id);
+    store.setCriterionScore(paper.id, criterion.id, 3, 'הנושא ממוקד מאוד.');
+    expect(store.paperScore(paper.id)).toEqual({ points: 7, outOf: 8 });
   });
 
   it('9. argues one score with the AI and gets a revised number', async () => {
     const paper = paperOf(shira, STAGE_1);
-    const second = store.stageRubric(task(STAGE_1).id)[1];
+    const second = store.rubricFor(task(STAGE_1).id)[1];
     store.addDiscussionTurn(paper.id, second.id, { role: 'teacher', text: 'לדעתי השאלה מקורית יותר ממה שנכתב.' });
 
     expect(await replies.ask(paper.id, second)).toBe(true);
@@ -549,8 +555,8 @@ describe('a semester with three students', () => {
     expect(request.previous_scores.filter((s) => s.points !== null).length).toBeGreaterThan(0);
     expect(notesOn(paper).every((a) => a.body.includes('בסבב 2'))).toBe(true);
     // The score she set by hand in round one is hers and stays.
-    const [criterion] = store.stageRubric(task(STAGE_1).id);
-    expect(store.criterionScores(paper.id).find((s) => s.category_id === criterion.id)?.points).toBe(30);
+    const [criterion] = store.rubricFor(task(STAGE_1).id);
+    expect(store.criterionScores(paper.id).find((s) => s.category_id === criterion.id)?.points).toBe(3);
   });
 
   it('15. sends a second message for the second round', async () => {
@@ -605,17 +611,19 @@ describe('a semester with three students', () => {
         title: t.title,
         paperId: paper?.id ?? null,
         handedIn: null,
-        score: paper ? store.paperScore(paper.id) : null,
       };
     });
     const summary = summarise(rows);
     expect(summary.handedIn).toBe(3);
     expect(summary.missing).toBe(13);
-    expect(summary.average).not.toBeNull();
 
-    const sheet = gradeSheetText({ student: SHIRA.name, course: 'סמינריון מחקרי', rows });
+    const form = store.formStanding(shira.id, courseId);
+    const sheet = gradeSheetText({ student: SHIRA.name, course: 'סמינריון מחקרי', rows, form });
     expect(sheet).toContain(`1. ${STAGE_1}: הוגש`);
-    expect(sheet).toContain('מתוך 100');
+    // No grade per stage: her one form, with what is still unchecked.
+    expect(sheet).not.toContain('מתוך 8');
+    expect(sheet).toContain('טופס ההערכה עד עכשיו');
+    expect(form.rows.find((r) => r.key === '1.1')?.now?.stage).toBe(STAGE_1);
     expect(sheet).toContain('הוגשו 3 מתוך 16 שלבים.');
     // About her alone.
     expect(sheet).not.toContain(NOA.name);

@@ -1,4 +1,4 @@
-/** One task on a student's card: what she handed in for it, and what it scored. */
+/** One task on a student's card: what she handed in for it. A stage has no grade of its own. */
 export interface CardRow {
   taskId: string;
   number: number;
@@ -6,32 +6,26 @@ export interface CardRow {
   paperId: string | null;
   /** The day it came in, as text ready to show; null when missing. */
   handedIn: string | null;
-  score: { points: number; outOf: number } | null;
 }
 
+/**
+ * What came in and what did not.
+ *
+ * There was an average of the stages' scores here. A stage is not graded on
+ * its own any more — each is scored on its sections of her one rubric — so an
+ * average of stages would be a grade made of things that are not grades. Her
+ * grade is on the grade form, section by section.
+ */
 export interface CardSummary {
   handedIn: number;
   missing: number;
-  /** The mean of the scored stages, as a percentage; null when nothing is scored. */
-  average: number | null;
 }
 
 export function summarise(rows: readonly CardRow[]): CardSummary {
-  const scored = rows.filter((r) => r.score && r.score.outOf > 0);
   return {
     handedIn: rows.filter((r) => r.paperId).length,
     missing: rows.filter((r) => !r.paperId).length,
-    average: scored.length
-      ? Math.round(
-          scored.reduce((sum, r) => sum + (r.score!.points / r.score!.outOf) * 100, 0) / scored.length,
-        )
-      : null,
   };
-}
-
-/** A stage's score the way she reads one off a marked form. */
-export function scoreText(score: CardRow['score']): string {
-  return score ? `${score.points} מתוך ${score.outOf}` : 'עוד לא נוקד';
 }
 
 /**
@@ -44,12 +38,13 @@ export function gradeSheetText(input: {
   student: string;
   course: string;
   rows: readonly CardRow[];
+  /** Her form as it stands, said in one line; nothing when there is no form. */
+  form?: { points: number; outOf: number; open: number } | null;
 }): string {
   const summary = summarise(input.rows);
   const lines = input.rows.map((row) => {
     const state = row.paperId ? `הוגש${row.handedIn ? ` (${row.handedIn})` : ''}` : 'עוד לא הוגש';
-    const score = row.paperId ? ` · ${scoreText(row.score)}` : '';
-    return `${row.number}. ${row.title}: ${state}${score}`;
+    return `${row.number}. ${row.title}: ${state}`;
   });
   return [
     `גיליון ציונים: ${input.student}`,
@@ -58,6 +53,12 @@ export function gradeSheetText(input: {
     ...lines,
     '',
     `הוגשו ${summary.handedIn} מתוך ${input.rows.length} שלבים.`,
-    ...(summary.average === null ? [] : [`ממוצע השלבים שנוקדו: ${summary.average}.`]),
+    ...(input.form && input.form.outOf
+      ? [
+          input.form.open
+            ? `טופס ההערכה עד עכשיו: ${input.form.points} נקודות, ועוד ${input.form.open === 1 ? 'סעיף אחד' : `${input.form.open} סעיפים`} שלא נבדקו.`
+            : `טופס ההערכה: ${input.form.points} מתוך ${input.form.outOf}.`,
+        ]
+      : []),
   ].join('\n');
 }

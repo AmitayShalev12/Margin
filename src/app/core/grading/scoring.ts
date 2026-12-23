@@ -367,32 +367,3 @@ export function sectionTotals(
 
   return order.map((name) => totals.get(name)!);
 }
-
-/**
- * The course grade's two parts that come from the process, read off the
- * stages in their order.
- *
- * Her own proposal for dividing the grade says it in a line: the ongoing
- * tasks are "the average of stages 1-15 from the system, and stage 16 goes to
- * the paper grade". So the paper is the last stage's score, and the ongoing
- * tasks are the average of every earlier stage that has been fully scored.
- *
- * A stage with no paper, or one not yet fully scored, is left out of the
- * average rather than counted as zero: a zero would be a grade she never gave.
- * How many went into it is returned, so the screen can say so.
- *
- * With one stage there is nothing earlier, and the ongoing part is hers to
- * type, as it always was.
- */
-export function processParts(stages: readonly (number | null)[]): {
-  paper: number | null;
-  ongoing: number | null;
-  counted: number;
-} {
-  if (!stages.length) return { paper: null, ongoing: null, counted: 0 };
-  const earlier = stages.slice(0, -1).filter((p): p is number => p !== null);
-  const ongoing = earlier.length
-    ? Math.round((earlier.reduce((sum, p) => sum + p, 0) / earlier.length) * 10) / 10
-    : null;
-  return { paper: stages[stages.length - 1], ongoing, counted: earlier.length };
-}

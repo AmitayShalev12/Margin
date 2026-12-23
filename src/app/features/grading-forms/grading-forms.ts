@@ -18,7 +18,6 @@ import {
   scoreTotals,
   scoringReason,
   sectionTotals,
-  processParts,
 } from '../../core/grading/scoring';
 import { GradingFormCategory, UUID } from '../../core/models';
 import { KIND_LABEL, kindClass } from '../../core/presentation/annotation-kind';
@@ -551,14 +550,19 @@ export class GradingForms {
    * the right grade.
    */
   /**
-   * Every paper of this student in this course, and the stages in order.
+   * The student's whole form: every section of the one rubric at the score it
+   * stands at now, across all her papers.
    *
-   * The final grade belongs to the student, not to one of her sixteen papers.
-   * It used to be built from whichever paper was on screen: each stage showed
-   * its own "final grade", with that one stage as the paper's 65%, and the
-   * presentation typed on one paper was empty on all the others.
+   * A stage is scored on the sections it covers, and a section checked again
+   * at a later stage takes the later score, because "שלב בנוי על שלב". The
+   * paper's part of the final grade is this form's total, once every section
+   * has a score; until then it says how many are still open.
+   *
+   * The final grade belongs to the student, not to one of her papers, so it is
+   * the same whichever stage she opens, and the presentation she types is
+   * kept on all her papers alike.
    */
-  private readonly process = computed(() => {
+  protected readonly standing = computed(() => {
     const id = this.submissionId();
     const submission = id ? this.data.submission(id) : undefined;
     const task = submission && this.data.assignmentById(submission.assignment_id);
@@ -569,23 +573,22 @@ export class GradingForms {
     const hers = this.data
       .submissions()
       .filter((p) => p.student_id === submission.student_id && ids.has(p.assignment_id));
-    const stages = tasks.map((t) => {
-      const paper = hers.find((p) => p.assignment_id === t.id);
-      return paper ? this.data.stagePercent(paper.id) : null;
-    });
+    const form = this.data.formStanding(submission.student_id, task.course_id);
+
     return {
+      ...form,
       hers,
-      last: tasks[tasks.length - 1] ?? null,
-      parts: processParts(stages),
+      stage: task.title,
+      /** True when this paper's stage is checked on part of the form, not all of it. */
+      partOfForm: form.several && this.scored().length < form.rows.length,
       // What she typed, on whichever of her papers it was typed.
       presentation: hers.find((p) => p.presentation_score !== null)?.presentation_score ?? null,
       ongoing: hers.find((p) => p.ongoing_score !== null)?.ongoing_score ?? null,
-      several: tasks.length > 1,
     };
   });
 
   protected readonly gradeParts = computed(() => {
-    const process = this.process();
+    const standing = this.standing();
 
     return this.weights().map((weight, index) => {
       const name = weight.name;
@@ -600,25 +603,23 @@ export class GradingForms {
        * anything else is imported, at which point raw points would compose a
        * grade out of nowhere. A test on a 4-point rubric caught it.
        */
-      const typedOngoing = process?.ongoing ?? null;
       const value = isPaper
-        ? (process?.parts.paper ?? null)
+        ? (standing?.percent ?? null)
         : isPresentation
-          ? (process?.presentation ?? null)
-          : (typedOngoing ?? process?.parts.ongoing ?? null);
+          ? (standing?.presentation ?? null)
+          : (standing?.ongoing ?? null);
 
-      /** Where the number came from, said under it. */
-      const note = !process?.several
-        ? null
-        : isPaper
-          ? `מהשלב האחרון: ${process.last?.title ?? ''}`
-          : isPresentation
-            ? null
-            : typedOngoing !== null
-              ? 'הקלדת בעצמך. מחיקת המספר מחזירה לממוצע השלבים.'
-              : process.parts.counted
-                ? `ממוצע ${count(process.parts.counted, { one: 'השלב היחיד שנוקד', two: 'שני השלבים שנוקדו', many: '# השלבים שנוקדו' })} עד עכשיו`
-                : 'יחושב מהשלבים כשינוקדו';
+      /** Where the paper's number comes from, said under it. */
+      const note =
+        isPaper && standing?.several
+          ? standing.open
+            ? count(standing.open, {
+                one: 'סעיף אחד בטופס עוד לא נבדק',
+                two: 'שני סעיפים בטופס עוד לא נבדקו',
+                many: '# סעיפים בטופס עוד לא נבדקו',
+              })
+            : 'לפי הציון האחרון בכל סעיף של הטופס'
+          : null;
 
       return {
         name,
@@ -650,7 +651,7 @@ export class GradingForms {
   );
 
   protected setPart(field: 'presentation' | 'ongoing', raw: string) {
-    const papers = this.process()?.hers ?? [];
+    const papers = this.standing()?.hers ?? [];
     if (!papers.length) return;
 
     const trimmed = raw.trim();
@@ -705,6 +706,56 @@ export class GradingForms {
     const id = this.submissionId();
     const submission = id ? this.data.submission(id) : undefined;
     const paper = this.paperScore();
+    const standing = this.standing();
+
+    /**
+     * With stages, the document is her whole form as it stands, not one
+     * stage's sections: a stage has no grade of its own to print.
+     */
+    if (standing?.several) {
+      const names: string[] = [];
+      for (const row of standing.rows) {
+        const name = row.section ?? 'ללא פרק';
+        if (!names.includes(name)) names.push(name);
+      }
+      return {
+        student: this.student() || 'עבודה',
+        work: null,
+        exportedAt: new Date(),
+        sections: names.map((name) => {
+          const rows = standing.rows.filter((r) => (r.section ?? 'ללא פרק') === name);
+          const complete = rows.every((r) => r.now);
+          const points = rows.reduce((sum, r) => sum + (r.now?.points ?? 0), 0);
+          const outOf = rows.reduce((sum, r) => sum + r.maxPoints, 0);
+          return {
+            name,
+            points: complete ? points : null,
+            outOf: complete ? outOf : null,
+            percent: complete && outOf ? Math.round((points / outOf) * 100) : null,
+            criteria: rows.map((r) => ({
+              name: r.name,
+              maxPoints: r.maxPoints,
+              points: r.now?.points ?? null,
+              percent: r.now ? Math.round((r.now.points / r.maxPoints) * 100) : null,
+              mine: r.manual,
+              note: r.now ? `נבדק בשלב ${r.now.stage}` : null,
+              rationale: null,
+              teacherNote: null,
+            })),
+          };
+        }),
+        paper:
+          standing.percent !== null
+            ? { points: standing.points, outOf: standing.outOf, percent: Math.round(standing.percent) }
+            : null,
+        parts: this.gradeParts().map((part) => ({
+          name: part.name,
+          percent: part.percent,
+          value: part.value,
+        })),
+        final: this.final(),
+      };
+    }
 
     return {
       student: this.student() || 'עבודה',
@@ -870,5 +921,59 @@ export class GradingForms {
 
   protected select(id: UUID) {
     this.selected.set(id);
+  }
+
+  // -- whose form, chosen from a list ---------------------------------------
+
+  /** Every student with a paper in the course, by name. */
+  protected readonly students = computed(() => {
+    const seen = new Map<string, string>();
+    for (const s of this.data.courseSubmissions()) {
+      if (!seen.has(s.student_id)) seen.set(s.student_id, this.data.studentName(s.student_id));
+    }
+    return [...seen].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  });
+
+  protected readonly currentStudent = computed(() => {
+    const id = this.submissionId();
+    return this.data.courseSubmissions().find((s) => s.id === id)?.student_id ?? null;
+  });
+
+  protected readonly currentName = computed(() => {
+    const id = this.currentStudent();
+    return id ? this.data.studentName(id) : '';
+  });
+
+  /** Her papers, one per stage, in the course's order of stages. */
+  protected readonly herPapers = computed(() => {
+    const student = this.currentStudent();
+    const order = new Map(this.data.tasks().map((t, i) => [t.id, i]));
+    return this.data
+      .courseSubmissions()
+      .filter((s) => s.student_id === student)
+      .sort((a, b) => (order.get(a.assignment_id) ?? 999) - (order.get(b.assignment_id) ?? 999))
+      .map((s) => ({ id: s.id, stage: this.data.assignmentById(s.assignment_id)?.title ?? '' }));
+  });
+
+  protected readonly currentStage = computed(
+    () => this.herPapers().find((p) => p.id === this.submissionId())?.stage ?? '',
+  );
+
+  /** Another student: her paper with lines on its form, else her latest. */
+  protected selectStudent(studentId: string) {
+    const hers = this.data.courseSubmissions().filter((s) => s.student_id === studentId);
+    const lined = hers.find((s) => this.submissions().find((x) => x.id === s.id)?.lines);
+    const paper = lined ?? hers[hers.length - 1];
+    if (paper) this.selected.set(paper.id);
+  }
+
+  protected readonly allOpen = computed(() => {
+    const names = this.sections().map((s) => s.name);
+    return names.length > 0 && names.every((n) => this.opened().has(n));
+  });
+
+  /** Every section open at once, to see the whole form; or all shut again. */
+  protected toggleAll() {
+    this.opened.set(this.allOpen() ? new Set() : new Set(this.sections().map((s) => s.name)));
   }
 }

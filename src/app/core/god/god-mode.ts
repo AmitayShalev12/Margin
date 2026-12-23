@@ -6,6 +6,7 @@ import { newId } from '../ids';
 import { Assignment, Student, Submission, UUID } from '../models';
 import { SupabaseService } from '../supabase/supabase';
 import { SEMINAR_STAGES } from '../tasks/seminar-map';
+import { TEST_RUBRIC } from './fake-rubric';
 import { PaperSize, fakePaper, revisedPaper } from './fake-paper';
 
 /** The course the invented students live in. Found again by this name. */
@@ -86,6 +87,11 @@ export class GodMode {
     if (!this.store.assignmentsOf(course.id).length) {
       for (const title of SEMINAR_STAGES) this.store.addTask(title, null);
       this.store.applyProposedRubrics();
+      // Her rubric's shape, so the stages are scored on its sections as hers are.
+      this.store.importRubric({
+        criteria: [...TEST_RUBRIC.criteria],
+        weights: [...TEST_RUBRIC.weights],
+      });
     }
 
     const have = new Set(this.students().map((s) => s.email));

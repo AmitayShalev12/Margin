@@ -7,6 +7,7 @@ import { gradeSheetText, summarise } from '../progress/grade-sheet';
 import { SupabaseService } from '../supabase/supabase';
 import { SEMINAR_STAGES } from '../tasks/seminar-map';
 import { PROPOSED_STAGE_RUBRICS, proposedRubricFor, stageIndexOf } from './stage-rubrics';
+import { TEST_RUBRIC } from '../god/fake-rubric';
 
 /** A rubric per task, and what follows from it. All names are invented. */
 
@@ -76,14 +77,25 @@ describe('a rubric per task', () => {
     expect(store.applyProposedRubrics()).toBe(0);
   });
 
-  it('scores a paper against its task s rubric, and the general one when the task has none', () => {
-    const { store, question, final } = setup();
+  /**
+   * A stage is not graded out of 100 on a list of its own. "לא ממש ניתן לתת
+   * ציון על כל שלב, כי שלב בנוי על שלב". It is scored on the sections of her
+   * one rubric that it covers; the last stage, and a task not on her map, on
+   * all of it. The lists per stage stay on record and are not scored against.
+   */
+  it('scores a paper on the sections of her one rubric its stage covers', () => {
+    const { store, question, final, other } = setup();
     store.applyProposedRubrics();
-    const general = store.gradingCategories().map((c) => c.id);
+    store.importRubric({ criteria: [...TEST_RUBRIC.criteria], weights: [] });
 
-    expect(store.rubricFor(question.id).map((c) => c.max_points)).toEqual([30, 20, 30, 20]);
-    expect(store.rubricFor(final.id).map((c) => c.id)).toEqual(general);
-    // The course's general form is not touched by any task's rubric.
+    expect(store.rubricFor(question.id).map((c) => c.name)).toEqual([
+      '1.1 נושא ממוקד',
+      '1.2 מסר חברתי/ערכי/לימודי',
+      '1.3 מקוריות וחידוש',
+    ]);
+    expect(store.rubricFor(final.id)).toHaveLength(17);
+    expect(store.rubricFor(other.id)).toHaveLength(17);
+    // The course's general form is not touched by any task's list.
     expect(store.gradingCategories().some((c) => c.assignment_id)).toBe(false);
   });
 
@@ -105,17 +117,17 @@ describe('a rubric per task', () => {
     ]);
   });
 
-  it('totals a paper from the scores given so far', () => {
+  it('totals a paper from the scores given so far, out of what they are worth', () => {
     const { store, question, noa } = setup();
-    store.applyProposedRubrics();
+    store.importRubric({ criteria: [...TEST_RUBRIC.criteria], weights: [] });
     const p = paper(store, noa.id, question.id);
-    const [a, b] = store.stageRubric(question.id);
+    const [a, b] = store.rubricFor(question.id);
 
     expect(store.paperScore(p.id)).toBeNull();
-    store.setCriterionScore(p.id, a.id, 24);
-    store.setCriterionScore(p.id, b.id, 20);
+    store.setCriterionScore(p.id, a.id, 2);
+    store.setCriterionScore(p.id, b.id, 2);
 
-    expect(store.paperScore(p.id)).toEqual({ points: 44, outOf: 50 });
+    expect(store.paperScore(p.id)).toEqual({ points: 4, outOf: 5 });
   });
 
   it('copies rubrics from another course task by task, keeping what is already here', () => {
@@ -165,29 +177,34 @@ describe('rule groups', () => {
 
 describe('the grade sheet', () => {
   const rows = [
-    { taskId: 't1', number: 1, title: 'שאלת המחקר', paperId: 'p1', handedIn: '1.9.2026', score: { points: 90, outOf: 100 } },
-    { taskId: 't2', number: 2, title: 'שאלונים', paperId: 'p2', handedIn: null, score: null },
-    { taskId: 't3', number: 3, title: '5 מאמרים', paperId: null, handedIn: null, score: null },
+    { taskId: 't1', number: 1, title: 'שאלת המחקר', paperId: 'p1', handedIn: '1.9.2026' },
+    { taskId: 't2', number: 2, title: 'שאלונים', paperId: 'p2', handedIn: null },
+    { taskId: 't3', number: 3, title: '5 מאמרים', paperId: null, handedIn: null },
   ];
 
-  it('counts what came in and averages only what was scored', () => {
-    expect(summarise(rows)).toEqual({ handedIn: 2, missing: 1, average: 90 });
-    expect(summarise([rows[2]]).average).toBeNull();
+  it('counts what came in, and makes no average of stages that are not grades on their own', () => {
+    expect(summarise(rows)).toEqual({ handedIn: 2, missing: 1 });
   });
 
-  it('writes one line per stage, about her alone', () => {
-    expect(gradeSheetText({ student: 'נועה כהן', course: 'סמינריון', rows })).toBe(
+  /** A stage has no grade of its own: the sheet says what came in, and where her form stands. */
+  it('writes one line per stage, about her alone, and her form as it stands', () => {
+    const form = { points: 41, outOf: 100, open: 6 };
+    expect(gradeSheetText({ student: 'נועה כהן', course: 'סמינריון', rows, form })).toBe(
       [
         'גיליון ציונים: נועה כהן',
         'סמינריון',
         '',
-        '1. שאלת המחקר: הוגש (1.9.2026) · 90 מתוך 100',
-        '2. שאלונים: הוגש · עוד לא נוקד',
+        '1. שאלת המחקר: הוגש (1.9.2026)',
+        '2. שאלונים: הוגש',
         '3. 5 מאמרים: עוד לא הוגש',
         '',
         'הוגשו 2 מתוך 3 שלבים.',
-        'ממוצע השלבים שנוקדו: 90.',
+        'טופס ההערכה עד עכשיו: 41 נקודות, ועוד 6 סעיפים שלא נבדקו.',
       ].join('\n'),
+    );
+    const done = { points: 88, outOf: 100, open: 0 };
+    expect(gradeSheetText({ student: 'נועה', course: 'ס', rows, form: done })).toContain(
+      'טופס ההערכה: 88 מתוך 100.',
     );
   });
 });

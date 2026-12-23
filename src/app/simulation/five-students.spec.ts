@@ -97,7 +97,7 @@ function scriptedAnswer(fn: string, body: Record<string, unknown>): unknown {
     };
   }
   if (fn === 'criterion-reply') {
-    return { reply: 'מקבל את ההסתייגות.', points: 18, changed: true, rationale: 'נימוק מעודכן.' };
+    return { reply: 'מקבל את ההסתייגות.', points: 2, changed: true, rationale: 'נימוק מעודכן.' };
   }
   return {};
 }
@@ -293,21 +293,22 @@ describe('a term with five students and five papers each', () => {
       const paper = paperOf(student, 0);
       store.setRoundScoring(store.roundFor(paper.id)!.id, 'scored');
       await generator.generate(paper.id);
-      expect(store.paperScore(paper.id)).toEqual({ points: 70, outOf: 100 });
+      // Stage one is scored on 1.1, 1.2 and 1.3 of her rubric, 8 points between them.
+      expect(store.paperScore(paper.id)).toEqual({ points: 5, outOf: 8 });
       // Asking for a score did not undo what she had decided about the notes.
       expect(store.annotationsPending(paper.id)).toBe(0);
     }
 
     const paper = paperOf(students[0], 0);
-    const [first, second] = store.stageRubric(task(0).id);
+    const [first, second] = store.rubricFor(task(0).id);
     store.setCriterionScore(paper.id, first.id, first.max_points, 'הנושא ממוקד מאוד.');
-    expect(store.paperScore(paper.id)!.points).toBeGreaterThan(70);
+    expect(store.paperScore(paper.id)!.points).toBeGreaterThan(5);
 
     store.addDiscussionTurn(paper.id, second.id, { role: 'teacher', text: 'לדעתי מגיע כאן יותר.' });
     expect(await replies.ask(paper.id, second)).toBe(true);
     const argued = store.criterionScores(paper.id).find((s) => s.category_id === second.id)!;
     expect(argued.discussion!.map((t) => t.role)).toEqual(['teacher', 'model']);
-    expect(argued.points).toBe(18);
+    expect(argued.points).toBe(2);
   });
 
   it('7. writes each student a message and marks it sent', async () => {
@@ -377,10 +378,10 @@ describe('a term with five students and five papers each', () => {
       for (const note of notesOn(paper)) store.setAnnotationStatus(note.id, 'accepted');
     }
 
-    // A student whose numbers nobody touched by hand went from 70 to 90.
-    expect(store.paperScore(paperOf(students[1], 0).id)).toEqual({ points: 90, outOf: 100 });
+    // A student whose numbers nobody touched by hand went from 5 of 8 to 8 of 8.
+    expect(store.paperScore(paperOf(students[1], 0).id)).toEqual({ points: 8, outOf: 8 });
     // The number she set by hand in the first round is hers and stays.
-    const [first] = store.stageRubric(task(0).id);
+    const [first] = store.rubricFor(task(0).id);
     const hers = store.criterionScores(paperOf(students[0], 0).id).find((s) => s.category_id === first.id)!;
     expect(hers.points).toBe(first.max_points);
   });

@@ -14,7 +14,7 @@ import { RouterLink } from '@angular/router';
 
 import { DataStore } from '../../../core/data/data-store';
 import { dualDateText } from '../../../core/dates/hebrew-date';
-import { CardRow, gradeSheetText, scoreText, summarise } from '../../../core/progress/grade-sheet';
+import { CardRow, gradeSheetText, summarise } from '../../../core/progress/grade-sheet';
 
 /**
  * One student, in a large window over the process table: what she handed in,
@@ -39,13 +39,16 @@ import { CardRow, gradeSheetText, scoreText, summarise } from '../../../core/pro
           <ul class="facts">
             <li><strong>{{ summary().handedIn }}</strong> הוגשו</li>
             <li><strong>{{ summary().missing }}</strong> עוד לא הוגשו</li>
-            <li>
-              @if (summary().average !== null) {
-                ממוצע <strong>{{ summary().average }}</strong>
-              } @else {
-                עוד אין ציונים
+            @if (form(); as f) {
+              @if (f.outOf) {
+                <li>
+                  טופס ההערכה: <strong>{{ f.points }}/{{ f.outOf }}</strong>
+                  @if (f.open) {
+                    ({{ f.open === 1 ? 'סעיף אחד עוד לא נבדק' : f.open + ' סעיפים עוד לא נבדקו' }})
+                  }
+                </li>
               }
-            </li>
+            }
           </ul>
 
           <div class="wrap" tabindex="0" role="region" aria-label="השלבים של התלמידה">
@@ -54,7 +57,6 @@ import { CardRow, gradeSheetText, scoreText, summarise } from '../../../core/pro
                 <tr>
                   <th scope="col">שלב</th>
                   <th scope="col">הגשה</th>
-                  <th scope="col">ציון</th>
                   <th scope="col"><span class="sr-only">פתיחה</span></th>
                 </tr>
               </thead>
@@ -63,7 +65,6 @@ import { CardRow, gradeSheetText, scoreText, summarise } from '../../../core/pro
                   <tr [class.is-missing]="!row.paperId">
                     <th scope="row">{{ row.number }}. {{ row.title }}</th>
                     <td>{{ row.paperId ? (row.handedIn ?? 'הוגש') : 'חסר' }}</td>
-                    <td>{{ row.paperId ? scoreText(row.score) : '' }}</td>
                     <td>
                       @if (row.paperId; as id) {
                         <a [routerLink]="['/review', id]" (click)="close()">לעבודה</a>
@@ -115,7 +116,6 @@ export class StudentCard {
 
   protected readonly copied = signal(false);
   protected readonly copyFailed = signal(false);
-  protected readonly scoreText = scoreText;
 
   protected readonly student = computed(
     () => this.data.students().find((s) => s.id === this.studentId()) ?? null,
@@ -133,12 +133,17 @@ export class StudentCard {
         title: task.title,
         paperId: paper?.id ?? null,
         handedIn: paper ? dualDateText(paper.drive_created_at ?? paper.created_at) : null,
-        score: paper ? this.data.paperScore(paper.id) : null,
       };
     });
   });
 
   protected readonly summary = computed(() => summarise(this.rows()));
+
+  /** Her one form as it stands: the grade there is, not one per stage. */
+  protected readonly form = computed(() => {
+    const course = this.data.course();
+    return course ? this.data.formStanding(this.studentId(), course.id) : null;
+  });
 
   protected readonly stageLine = computed(() => {
     const reached = [...this.rows()].reverse().find((r) => r.paperId);
@@ -150,6 +155,7 @@ export class StudentCard {
       student: this.student()?.full_name ?? '',
       course: this.courseName(),
       rows: this.rows(),
+      form: this.form(),
     }),
   );
 

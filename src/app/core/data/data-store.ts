@@ -7,6 +7,8 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 
 import { buildCategories } from '../grading/categories';
 import { proposedRubricFor } from '../grading/stage-rubrics';
+import { criterionKey } from '../grading/scoring';
+import { StandingScore, sectionsForStage, standingScores } from '../grading/stage-sections';
 import { SEMINAR_STAGES, isSeminarStage, mapGap, sameStage } from '../tasks/seminar-map';
 import { buildEntries } from '../grading/entries';
 import { normaliseName } from '../drive/file-name';
@@ -150,6 +152,27 @@ function readSavedYear(): string | null {
   } catch {
     return null;
   }
+}
+
+/** A student's form as it stands: see `DataStore.formStanding`. */
+export interface FormStanding {
+  rows: {
+    id: UUID;
+    key: string;
+    name: string;
+    section: string | null;
+    manual: boolean;
+    maxPoints: number;
+    now: StandingScore | null;
+  }[];
+  /** Sections no stage has scored yet. */
+  open: number;
+  points: number;
+  outOf: number;
+  /** The form's total as a percentage, once every section has a score. */
+  percent: number | null;
+  /** False for a course with one task, where the paper is the whole form. */
+  several: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -839,12 +862,76 @@ export class DataStore {
   }
 
   /**
-   * What a paper of this task is scored against: the task's own rubric when it
-   * has one, and the course's general rubric otherwise.
+   * What a paper of this task is scored on: the sections of her one course
+   * rubric that the stage is about.
+   *
+   * It used to be a hundred-point rubric per stage. She turned that down: "לא
+   * ממש ניתן לתת ציון על כל שלב, כי שלב בנוי על שלב, ולפעמים חלק מסוים נבחן
+   * יותר מפעם אחת". So every stage is scored on the same rubric, on the
+   * sections it covers, each out of what that section is worth; the last
+   * stage, the full paper, on all of it. The per-stage lists stay on record
+   * and are no longer scored against.
    */
   rubricFor(assignmentId: UUID | null | undefined): GradingFormCategory[] {
-    const own = assignmentId ? this.stageRubric(assignmentId) : [];
-    return own.length ? own : this._gradingCategories().filter((c) => c.active);
+    const task = assignmentId ? this.assignmentById(assignmentId) : null;
+    const rubric = this._gradingCategories().filter(
+      (c) => c.active && (!task || c.course_id === task.course_id),
+    );
+    if (!task) return rubric;
+
+    const tasks = this.assignmentsOf(task.course_id);
+    const isLast = tasks[tasks.length - 1]?.id === task.id;
+    return sectionsForStage(
+      rubric.map((category) => ({ category, key: criterionKey(category) })),
+      task.title,
+      isLast,
+    ).map((entry) => entry.category);
+  }
+
+  /**
+   * A student's one form in a course: every section of the rubric at the score
+   * it stands at now, across all her papers, and the total once all are in.
+   *
+   * The one grade there is. A stage has no grade of its own: it scores its
+   * sections, and a section checked again later takes the later score.
+   */
+  formStanding(studentId: UUID, courseId: UUID): FormStanding {
+    const tasks = this.assignmentsOf(courseId);
+    const ids = new Set(tasks.map((t) => t.id));
+    const hers = this._submissions().filter(
+      (p) => p.student_id === studentId && ids.has(p.assignment_id),
+    );
+    const paperIds = new Set(hers.map((p) => p.id));
+    const scores = standingScores(
+      tasks.map((t) => ({
+        title: t.title,
+        paperId: hers.find((p) => p.assignment_id === t.id)?.id ?? null,
+      })),
+      this._criterionScores().filter((sc) => paperIds.has(sc.submission_id)),
+    );
+
+    const rows = this._gradingCategories()
+      .filter((c) => c.active && c.course_id === courseId && c.max_points !== null)
+      .map((c) => ({
+        id: c.id,
+        key: criterionKey(c),
+        name: c.name,
+        section: c.section,
+        manual: c.manual_only,
+        maxPoints: c.max_points as number,
+        now: scores.get(c.id) ?? null,
+      }));
+    const open = rows.filter((r) => !r.now).length;
+    const points = rows.reduce((sum, r) => sum + (r.now?.points ?? 0), 0);
+    const outOf = rows.reduce((sum, r) => sum + r.maxPoints, 0);
+    return {
+      rows,
+      open,
+      points,
+      outOf,
+      percent: rows.length && !open && outOf ? Math.round((points / outOf) * 1000) / 10 : null,
+      several: tasks.length > 1,
+    };
   }
 
   /** The points a paper has so far against its rubric, or null before any score. */
@@ -865,34 +952,6 @@ export class DataStore {
       outOf += criterion.max_points;
     }
     return outOf ? { points, outOf } : null;
-  }
-
-  /**
-   * A paper's score as a percentage, once every criterion of its rubric is in.
-   *
-   * Null while any is missing: a paper marked on half its rubric is not a
-   * grade yet, and averaged into the ongoing tasks it would pull them down or
-   * up by whatever is still unread. Kept to one decimal, not rounded to a whole
-   * number, so that rounding happens once, at the end.
-   */
-  stagePercent(submissionId: UUID): number | null {
-    const paper = this._submissions().find((p) => p.id === submissionId);
-    if (!paper) return null;
-    const scores = new Map(
-      this._criterionScores()
-        .filter((s) => s.submission_id === submissionId && s.points !== null)
-        .map((s) => [s.category_id, s.points as number]),
-    );
-    let points = 0;
-    let outOf = 0;
-    for (const criterion of this.rubricFor(paper.assignment_id)) {
-      if (criterion.max_points === null) continue;
-      const got = scores.get(criterion.id);
-      if (got === undefined) return null;
-      points += got;
-      outOf += criterion.max_points;
-    }
-    return outOf ? Math.round((points / outOf) * 1000) / 10 : null;
   }
 
   private writeStageCriterion(criterion: GradingFormCategory) {

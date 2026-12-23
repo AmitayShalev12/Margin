@@ -15,6 +15,16 @@
           <span class="who-meta">הגישה {{ p.handedIn }} מתוך {{ p.total }}</span>
         }
       }
+      @if (course(); as c) {
+        <!-- Her own grade form, from her own page. It used to open on the course's general one. -->
+        <a
+          class="btn btn-primary btn-sm who-form"
+          [routerLink]="['/courses', c.id, 'grading']"
+          [queryParams]="{ of: s.id }"
+        >
+          טופס הציון שלה
+        </a>
+      }
     </header>
 
     @if (s.email || s.mobile || s.phone) {

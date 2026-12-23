@@ -1,4 +1,3 @@
-import { proposedRubricFor } from '../../../core/grading/stage-rubrics';
 import { TaskRubric } from '../task-rubric/task-rubric';
 import { SEMINAR_STAGES } from '../../../core/tasks/seminar-map';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
@@ -159,32 +158,11 @@ function previewOf(task: ImportedTask): PreviewRow {
 
         @if (tasks().length) {
           <div class="rubrics">
-            <h3 class="sub-title">מחוון ציונים לכל שלב</h3>
+            <h3 class="sub-title">מה נבדק בכל שלב</h3>
             <p class="hint">
-              לכל משימה אפשר לקבוע מחוון משלה: מה נבדק ובכמה נקודות. עבודה שמוגשת למשימה מנוקדת לפי
-              המחוון שלה. לוחצים על "מחוון" ליד המשימה כדי לראות ולשנות.
+              כל שלב מנוקד על הסעיפים של טופס ההערכה שהוא עוסק בהם, מתוך מה שהם שווים בטופס. השלב האחרון
+              נבדק לפי כל הטופס. לוחצים על "סעיפים" ליד השלב כדי לראות אילו.
             </p>
-            <div class="task-actions">
-              @if (canPropose()) {
-                <button type="button" class="btn btn-ghost btn-sm" (click)="propose()">
-                  טעינת המחוון המוצע לשלבי הסמינריון
-                </button>
-              }
-              @if (data.coursesWithStageRubrics().length) {
-                <label class="copy">
-                  <span class="sr-only">העתקת מחוונים מקורס אחר</span>
-                  <select class="control" (change)="copyFrom($any($event.target))">
-                    <option value="">העתקת מחוונים מקורס אחר…</option>
-                    @for (course of data.coursesWithStageRubrics(); track course.id) {
-                      <option [value]="course.id">{{ course.name }} · {{ course.year }}</option>
-                    }
-                  </select>
-                </label>
-              }
-            </div>
-            @if (rubricNote(); as note) {
-              <p class="hint" role="status">{{ note }}</p>
-            }
           </div>
         }
       }
@@ -276,47 +254,20 @@ export class CourseTasks {
   // -- the rubric of each task ----------------------------------------------
 
   protected readonly openRubric = signal<string | null>(null);
-  protected readonly rubricNote = signal<string | null>(null);
 
   protected toggleRubric(taskId: string) {
     this.openRubric.update((open) => (open === taskId ? null : taskId));
   }
 
+  /** What the button beside a stage says: how many sections it is checked on. */
   protected rubricLabel(taskId: string): string {
-    const lines = this.data.stageRubric(taskId);
-    if (!lines.length) return 'מחוון';
-    return `מחוון · ${lines.reduce((sum, l) => sum + (l.max_points ?? 0), 0)} נק׳`;
+    const all = this.data.rubricFor(null).filter((c) => c.max_points !== null).length;
+    const lines = this.data.rubricFor(taskId).filter((c) => c.max_points !== null);
+    if (!all) return 'סעיפים';
+    if (lines.length === all) return 'כל הטופס';
+    return lines.length === 1 ? 'סעיף אחד' : `${lines.length} סעיפים`;
   }
 
-  /** Some task is a stage of the map and has no rubric yet. */
-  protected readonly canPropose = computed(() =>
-    this.tasks().some(
-      (task) => proposedRubricFor(task.title).length && !this.data.stageRubric(task.id).length,
-    ),
-  );
-
-  protected propose() {
-    const filled = this.data.applyProposedRubrics();
-    this.rubricNote.set(
-      filled === 1
-        ? 'נטען מחוון למשימה אחת. זו הצעה: אפשר לשנות כל שורה.'
-        : `נטענו מחוונים ל־${filled} משימות. זו הצעה: אפשר לשנות כל שורה.`,
-    );
-  }
-
-  protected copyFrom(select: HTMLSelectElement) {
-    const courseId = select.value;
-    select.value = '';
-    if (!courseId) return;
-    const copied = this.data.copyStageRubrics(courseId);
-    this.rubricNote.set(
-      copied
-        ? copied === 1
-          ? 'הועתק מחוון למשימה אחת.'
-          : `הועתקו מחוונים ל־${copied} משימות.`
-        : 'לא מצאתי מה להעתיק: למשימות כאן כבר יש מחוון, או שאין משימות תואמות.',
-    );
-  }
   protected readonly tasks = this.data.tasks;
   protected readonly error = signal<string | null>(null);
   protected readonly preview = signal<PreviewRow[]>([]);
