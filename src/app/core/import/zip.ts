@@ -145,3 +145,31 @@ export async function readZipParts(
 
   return parts;
 }
+
+/**
+ * Every part of an archive, as bytes, in the archive's own order.
+ *
+ * For writing a document back out with one part changed: fonts, images and
+ * settings have to travel through untouched, so they are copied byte for
+ * byte and never decoded.
+ */
+export async function readZipAll(data: ArrayBuffer): Promise<{ name: string; data: Uint8Array }[]> {
+  const view = new DataView(data);
+  const entries = [...readEntries(view).values()].sort((a, b) => a.localHeaderOffset - b.localHeaderOffset);
+  const all: { name: string; data: Uint8Array }[] = [];
+
+  for (const entry of entries) {
+    if (view.getUint32(entry.localHeaderOffset, true) !== LOCAL_SIGNATURE) {
+      throw new ZipError(`Damaged ZIP: no local header for ${entry.name}`);
+    }
+    const nameLength = view.getUint16(entry.localHeaderOffset + 26, true);
+    const extraLength = view.getUint16(entry.localHeaderOffset + 28, true);
+    const start = entry.localHeaderOffset + 30 + nameLength + extraLength;
+    const raw = new Uint8Array(view.buffer, view.byteOffset + start, entry.compressedSize);
+
+    if (entry.method === STORED) all.push({ name: entry.name, data: raw.slice() });
+    else if (entry.method === DEFLATED) all.push({ name: entry.name, data: await inflate(raw) });
+    else throw new ZipError(`Unsupported compression method ${entry.method} for ${entry.name}`);
+  }
+  return all;
+}

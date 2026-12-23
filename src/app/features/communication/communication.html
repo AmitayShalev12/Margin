@@ -285,6 +285,37 @@
         העבודה הזו לא הגיעה מהדרייב, ולכן אין מסמך להוסיף לו הערות. עבודות שנסנכרנו מתיקיית הקורס
         יקבלו את ההערות ישירות במסמך.
       </p>
+    } @else if (isWord()) {
+      <!--
+        A Word file. Google's comment API cannot write into one, so the notes
+        go into a copy of the student's own file, as real Word comments on
+        their sentences, in her name, for her to send.
+      -->
+      <p class="post-note">
+        העבודה הזו היא קובץ Word. מרג'ין יוריד עותק שלו, ובו כל ההערות שאישרת או ערכת, כהערות Word
+        רגילות על המשפטים עצמם ובשם שלך, כאילו כתבת אותן ב־Word. הקובץ של התלמידה בדרייב לא משתנה.
+      </p>
+      <form class="send-actions" (submit)="$event.preventDefault(); downloadWord()">
+        <label class="word-author">
+          השם שיופיע על ההערות
+          <input
+            class="control"
+            type="text"
+            [value]="wordAuthor()"
+            (input)="wordAuthor.set($any($event.target).value)"
+          />
+        </label>
+        <button
+          type="submit"
+          class="btn btn-primary"
+          [disabled]="word.busy() || !wordNotes() || !wordAuthor().trim()"
+        >
+          {{ word.busy() ? 'מכינה את הקובץ…' : 'הורדת הקובץ עם ' + wordNotes() + ' הערות' }}
+        </button>
+      </form>
+      @if (word.message(); as said) {
+        <p class="post-note" role="status">{{ said }}</p>
+      }
     } @else if (auth.needsCommentConsent() || poster.needsReconnect()) {
       <!--
               Not a failure. She granted exactly what the app asked for when she

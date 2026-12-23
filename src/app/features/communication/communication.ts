@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { EmailGenerator, standsBehind } from '../../core/communication/email-generator';
 import { DataStore } from '../../core/data/data-store';
 import { CommentPoster } from '../../core/drive/comment-poster';
+import { WordCopy } from '../../core/export/word-copy';
 import { GoogleDriveAuth } from '../../core/drive/google-auth';
 import { UUID } from '../../core/models';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
@@ -341,6 +342,26 @@ export class Communication {
     this.copied.set(false);
     // Another student's outcome must not stay on screen under this one's name.
     this.poster.dismiss();
+  }
+
+  // -- a Word file: her notes as Word comments, in a copy ----------------------
+
+  protected readonly word = inject(WordCopy);
+  protected readonly isWord = computed(() => {
+    const submission = this.submission();
+    return !!submission && this.word.isWord(submission.id);
+  });
+  protected readonly wordNotes = computed(() => {
+    const submission = this.submission();
+    // Read so the count follows her decisions as she makes them.
+    this.data.annotations();
+    return submission ? this.word.notes(submission.id).length : 0;
+  });
+  protected readonly wordAuthor = signal(this.word.author());
+
+  protected async downloadWord() {
+    const submission = this.submission();
+    if (submission) await this.word.download(submission.id, this.wordAuthor());
   }
 
   /** Adds her comments to the student's document. */
