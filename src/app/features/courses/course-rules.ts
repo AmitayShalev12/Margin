@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 import { DataStore } from '../../core/data/data-store';
 import { Tabs } from '../../core/tabs';
@@ -9,6 +9,8 @@ import { CourseMaterialKind, CourseRuleOrigin, RuleGroup } from '../../core/mode
 import { CountPipe, count } from '../../core/presentation/count';
 import { dualDateText } from '../../core/dates/hebrew-date';
 import { CarryOver } from '../../shared/ui/add-course/carry-over';
+import { LEARNED_GROUP_TITLE } from '../../core/learning/past-papers';
+import { PastPapersPanel } from './past-papers/past-papers-panel';
 interface KbItem {
   /**
    * Which table the row came from, so a row knows how to edit and delete
@@ -57,13 +59,14 @@ interface KbSection {
 @Component({
   selector: 'app-course-rules',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CountPipe, CarryOver, RouterLink],
+  imports: [CountPipe, CarryOver, PastPapersPanel, RouterLink],
   templateUrl: './course-rules.html',
   styleUrl: './course-rules.scss',
 })
 export class CourseRules {
   private readonly data = inject(DataStore);
   private readonly tabs = inject(Tabs);
+  private readonly router = inject(Router);
 
   /**
    * The one part on screen, from the address. Absent on the list of parts.
@@ -85,6 +88,12 @@ export class CourseRules {
    */
   protected flow(text: string): string {
     return flowText(text);
+  }
+
+  /** To the rules learned from last year's papers, in their own tab. */
+  protected openLearned(courseId: string) {
+    const group = this.data.ruleGroups().find((g) => g.title === LEARNED_GROUP_TITLE);
+    if (group) void this.router.navigate(['/courses', courseId, 'rules', `rules-${group.key}`]);
   }
 
   /** "Take rules from another course": open only when she asks. */

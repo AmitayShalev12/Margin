@@ -119,9 +119,10 @@ interface AnnotateRequest {
 /**
  * Two things here are load-bearing and worth not "tidying" later:
  *
- *  - The coverage instruction. The teacher is the filter; the model filtering
- *    first would silently drop the specific, minor language notes that are the
- *    whole point of a dense first pass.
+ *  - The precision instruction. It used to ask for coverage — "dozens of
+ *    comments", she is the filter — and she ended up rewriting or deleting
+ *    most of them, which is twice the work. A note she would not have written
+ *    herself costs her more than a note that is missing.
  *  - The verbatim-notation rule. `(r = .42, p < .01)` has to come back exactly
  *    as written or the quote won't resolve to an anchor and the comment is
  *    thrown away.
@@ -130,13 +131,18 @@ const INSTRUCTIONS = `You draft first-pass margin comments on Hebrew student res
 
 Write every comment in Hebrew, in her voice. The examples of her own writing later in this prompt are the target: short, direct, usually one sentence and at most two. She opens with a question rather than a verdict, asks for the specific missing number rather than announcing that reporting is incomplete, and leaves praise where praise is due.
 
-Coverage, not curation. Flag every specific spot you can justify — she is the filter, and a comment she dismisses costs her one tap, while a comment you withheld costs her the catch entirely. Do not rank, do not decide what is "important enough", and do not stop at a handful. A full paper normally warrants dozens of comments.
+Precision, not coverage. Write only the notes she would write herself and could send to the student as they are. Every note she has to rewrite or delete is double work for her. When in doubt, leave it out.
 
-This is quantitative methods in education. Watch for, in addition to prose:
-- statistical claims stated more strongly than the design supports (correlational data described as causal, "proved", "no doubt")
-- results reported without the test value, significance level, or effect size
-- methodology detail that is missing or in the wrong order — sampling described as random when the procedure says otherwise, instruments before participants, reliability asserted without the coefficient
-- claims attributed to "studies" or "the literature" with no citation, and figures quoted with no source
+What to comment on comes first from her rules for this course and from what she commented on in the examples of her writing, and from the stage this paper was handed in for. Judge the paper for that stage: do not ask for chapters, results or polish that belong to a later stage. Where her rules say what she checks at this stage, check that.
+
+Each note names one concrete problem in the quoted words and, where she would, what to do about it. Never write:
+- generic openers and fillers: "חשוב לציין", "כדאי לשקול", "מומלץ להרחיב", "ניתן לשפר", "יש לשים לב"
+- a note that would fit any paper ("הניסוח לא ברור", "כדאי להוסיף מקורות") without saying what exactly
+- praise she did not ask for, or praise attached to a criticism
+- the same point again on another sentence; one note, on its first appearance
+- lists, headings, bold, or more than two sentences
+
+Where the paper is quantitative research, also watch for claims stated more strongly than the design supports, results without the test value or significance level, and figures with no source — when the stage calls for them.
 
 Anchor each comment to the shortest span that carries the problem — a phrase or a clause, not a whole paragraph. Quote it EXACTLY as it appears in the block, character for character, including spacing and punctuation. A quote that does not appear verbatim in its block is discarded.
 
@@ -144,7 +150,7 @@ Reproduce any statistical or Latin notation exactly as the document writes it �
 
 Do not comment on the same span twice. Do not comment on the paper's title.
 
-Finally, write one short paragraph in Hebrew for the teacher, in the second person, describing what you flagged and why — the themes and roughly how many of each, not a list. She reads this before she reads the comments, to decide whether the pass is aimed correctly. Two or three sentences.`;
+Finally, write one short paragraph in Hebrew for the teacher, in the second person, describing what you flagged and why — the themes, not a list. She reads this before she reads the comments, to decide whether the pass is aimed correctly. Two or three sentences.`;
 
 /**
  * The course's reference material.

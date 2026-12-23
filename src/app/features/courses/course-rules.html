@@ -5,6 +5,7 @@
       לכל הכללים והחומרים
     </a>
   } @else {
+  <app-past-papers-panel (opened)="openLearned(opened.id)" />
   <div class="take-rules">
     @if (takingRules()) {
       <div class="card take-rules-card">
