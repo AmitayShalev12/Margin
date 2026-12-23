@@ -105,7 +105,9 @@ export type OwnFileSkip =
   /** In an inner folder whose name is no stage of the course, and the file does not say either. */
   | 'folder_no_stage'
   /** In an inner folder, and not a document: a picture, a spreadsheet, a recording. */
-  | 'not_a_document';
+  | 'not_a_document'
+  /** She removed this file from the student's papers. */
+  | 'removed_by_teacher';
 
 /** A file in a student's folder, and the inner folder it sits in, if any. */
 export interface FolderEntry {
@@ -581,6 +583,10 @@ export class SyncService {
       if (result !== 'created' && result !== 'updated' && result !== 'unchanged') {
         return { error: 'לא הצלחתי לצרף את המסמך לתלמידה.' };
       }
+      // Attached by her own hand: whatever she removed before, this is a paper now.
+      for (const s of this.store.students()) {
+        if (s.ignored_files?.some((f) => f.id === file.id)) this.store.takeFileBack(s.id, file.id);
+      }
       this.store.setSyncState({ last_synced_at: new Date().toISOString(), message: null });
       return { error: null };
     } catch (error) {
@@ -650,6 +656,8 @@ export class SyncService {
        * to the teacher as a clash she has to go and resolve.
        */
       if (seen.has(file.id)) continue;
+      // She removed it; reaching it another way does not make it a paper again.
+      if (this.isIgnored(file.id)) continue;
       seen.add(file.id);
 
       const result = await this.ingest(file, claimed, source, assignment, studentId);
@@ -736,6 +744,11 @@ export class SyncService {
     return entries;
   }
 
+  /** Whether the teacher removed this file from some student's papers. */
+  private isIgnored(fileId: string): boolean {
+    return this.store.students().some((s) => s.ignored_files?.some((f) => f.id === fileId));
+  }
+
   private async ingestOwnFolder(
     listing: readonly FolderEntry[],
     studentId: string,
@@ -767,6 +780,16 @@ export class SyncService {
       // A shortcut to a folder is not a paper, and following it could go round in circles.
       if (file.mimeType === GOOGLE_FOLDER_MIME) continue;
       if (files.some((f) => f.file.id === file.id)) continue;
+      // Before choosing a paper from each folder: with the wrong file out, the next one is taken.
+      if (this.isIgnored(file.id)) {
+        report.files.push({
+          name: file.name ?? file.id,
+          result: 'skipped',
+          reason: 'removed_by_teacher',
+          ...(listed.folder ? { folder: listed.folder } : {}),
+        });
+        continue;
+      }
       // Also in the course folder or shared: already handled this sync, but still listed here.
       if (seen.has(file.id)) earlier.add(file.id);
       seen.add(file.id);

@@ -8,6 +8,12 @@ export interface StudentRosterDetails {
   department: string | null;
 }
 
+/** A file in Drive that is not this student's paper, by the teacher's word. */
+export interface IgnoredFile {
+  id: string;
+  name: string;
+}
+
 export interface Student extends Timestamped, OwnedByTeacher {
   id: UUID;
   full_name: string;
@@ -36,4 +42,6 @@ export interface Student extends Timestamped, OwnedByTeacher {
   address?: string | null;
   mobile?: string | null;
   roster_details?: StudentRosterDetails | null;
+  /** Drive files the teacher removed from her papers. The sync does not take them again. */
+  ignored_files?: IgnoredFile[] | null;
 }

@@ -37,6 +37,8 @@ interface PaperRow {
   readable: boolean;
   /** The file itself in Drive, for a paper Margin could not read. */
   driveLink: string | null;
+  /** False for a file she uploaded by hand. */
+  fromDrive: boolean;
 }
 
 /**
@@ -86,6 +88,8 @@ export class StudentPage {
         return 'מהתיקייה הזו נלקח קובץ אחר, החדש ביותר. אם זה הקובץ הנכון, אפשר להוסיף אותו ידנית.';
       case 'no_open_task':
         return 'לכל המשימות כבר יש לה עבודה, ושם התיקייה לא אומר לאיזה שלב הקובץ שייך.';
+      case 'removed_by_teacher':
+        return 'הסרת את הקובץ הזה, אז הוא לא נכנס שוב.';
       case 'not_a_document':
         return 'זה לא מסמך (תמונה, טבלה או הקלטה), אז הוא לא נכנס כעבודה.';
       case 'folder_no_stage':
@@ -216,6 +220,7 @@ export class StudentPage {
         late: lateOne ? lateNote(task?.title ?? '', lateOne.checked) : null,
         readable: !!this.data.roundFor(paper.id)?.document_blocks?.length,
         driveLink: paper.drive_web_view_link ?? null,
+        fromDrive: !!paper.drive_file_id,
       };
     });
   });
@@ -232,6 +237,27 @@ export class StudentPage {
     const handed = new Set(this.papers().map((p) => p.assignment_id));
     return this.data.tasks().filter((t) => !handed.has(t.id));
   });
+
+  // -- a file that is not her paper -------------------------------------------
+
+  /** The paper she asked to remove, until she confirms or changes her mind. */
+  protected readonly removingPaper = signal<UUID | null>(null);
+
+  protected removePaper(paperId: UUID) {
+    this.data.removePaper(paperId);
+    this.removingPaper.set(null);
+    // The last sync's list still says this file came in.
+    this.folderReport.set(null);
+    this.syncMessage.set(null);
+  }
+
+  /** Files she removed before, to take back if one was hers after all. */
+  protected readonly removedFiles = computed(() => this.student()?.ignored_files ?? []);
+
+  protected takeBack(fileId: string) {
+    this.data.takeFileBack(this.studentId(), fileId);
+    this.syncMessage.set('הקובץ ייכנס שוב בסנכרון הבא.');
+  }
 
   /** She says the paper belongs to another task. */
   protected move(paperId: UUID, select: HTMLSelectElement) {

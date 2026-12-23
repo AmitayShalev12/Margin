@@ -400,6 +400,66 @@ describe('SyncService', () => {
       expect(store.tasks().length).toBe(count);
     });
 
+    /**
+     * "חשבתי שזו עבודה שלה, ובפועל זה דוקטורט כלשהו. איך אני מוחקת את זה?"
+     * The dissertation stays in the student's folder, beside her own paper.
+     */
+    it('keeps a paper she removed out of later syncs, and takes the next file in its folder', async () => {
+      const inside: Record<string, DriveFile[]> = {
+        'shira-folder': [
+          { id: 'f-t', name: 'חלק תאורטי', mimeType: 'application/vnd.google-apps.folder' } as DriveFile,
+        ],
+        'f-t': [
+          shiraFile({ id: 'hers', name: 'העבודה שלי', modifiedTime: '2026-12-01T08:00:00.000Z' }),
+          shiraFile({ id: 'thesis', name: 'דוקטורט', modifiedTime: '2026-12-17T08:00:00.000Z' }),
+        ],
+      };
+      const listFolder = api.listFolder;
+      api.listFolder = async (id?: string) => inside[id ?? ''] ?? listFolder.call(api, id);
+
+      await sync.syncNow();
+      const wrong = store.submissionByDriveFile('thesis')!;
+      expect(wrong).toBeDefined();
+      expect(store.submissionByDriveFile('hers')).toBeUndefined();
+
+      store.removePaper(wrong.id);
+      expect(store.submissionByDriveFile('thesis')).toBeUndefined();
+      expect(store.roundFor(wrong.id)).toBeFalsy();
+
+      const outcome = await sync.syncNow();
+      expect(store.submissionByDriveFile('thesis')).toBeUndefined();
+      expect(store.submissionByDriveFile('hers')?.student_id).toBe(shiraId);
+      expect(report(outcome)).toContainEqual({
+        name: 'דוקטורט',
+        result: 'skipped',
+        reason: 'removed_by_teacher',
+        folder: 'חלק תאורטי',
+      });
+    });
+
+    it('takes a removed file again once she asks for it back', async () => {
+      own([shiraFile({ id: 'mine', name: 'הצעה' })]);
+      await sync.syncNow();
+      store.removePaper(store.submissionByDriveFile('mine')!.id);
+      await sync.syncNow();
+      expect(store.submissionByDriveFile('mine')).toBeUndefined();
+
+      store.takeFileBack(shiraId, 'mine');
+      await sync.syncNow();
+      expect(store.submissionByDriveFile('mine')).toBeDefined();
+    });
+
+    it('does not take a removed file when it also reaches her as shared', async () => {
+      own([shiraFile({ id: 'both', name: 'הצעה' })]);
+      await sync.syncNow();
+      store.removePaper(store.submissionByDriveFile('both')!.id);
+
+      own([]);
+      api.sharedByName = [shiraFile({ id: 'both', name: 'שירה אלמוג - הצעה' })];
+      await sync.syncNow();
+      expect(store.submissionByDriveFile('both')).toBeUndefined();
+    });
+
     it('takes no picture from an inner folder, and makes no station for it', async () => {
       const before = store.tasks().length;
       const listFolder = api.listFolder;

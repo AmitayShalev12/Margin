@@ -37,6 +37,7 @@ import {
   GradingCriterionScore,
   ScoringMode,
   GradingFormCategory,
+  IgnoredFile,
   GradingFormEntry,
   LearningAction,
   LearningFeedbackLog,
@@ -2593,6 +2594,43 @@ export class DataStore {
     this._studentEmails.update((list) => list.filter((e) => e.submission_id !== id));
 
     this.persist(() => this.repository.deleteSubmissions([id]));
+  }
+
+  /**
+   * Removes a paper that is not hers, and keeps it removed.
+   *
+   * The file stays in the student's Drive, so deleting alone lasted until the
+   * next sync brought it back. Its id is kept with the student, and the sync
+   * passes over it until the teacher takes it back.
+   */
+  removePaper(id: UUID) {
+    const paper = this._submissions().find((s) => s.id === id);
+    if (!paper) return;
+    if (paper.drive_file_id) {
+      const file = { id: paper.drive_file_id, name: paper.drive_file_name ?? paper.title ?? '' };
+      this.writeIgnoredFiles(paper.student_id, (list) => [
+        ...list.filter((f) => f.id !== file.id),
+        file,
+      ]);
+    }
+    this.deleteSubmission(id);
+  }
+
+  /** Lets the sync take a removed file again. Its old notes are gone. */
+  takeFileBack(studentId: UUID, fileId: string) {
+    this.writeIgnoredFiles(studentId, (list) => list.filter((f) => f.id !== fileId));
+  }
+
+  private writeIgnoredFiles(studentId: UUID, change: (list: IgnoredFile[]) => IgnoredFile[]) {
+    const student = this._students().find((s) => s.id === studentId);
+    if (!student) return;
+    const written: Student = {
+      ...student,
+      ignored_files: change(student.ignored_files ?? []),
+      updated_at: new Date().toISOString(),
+    };
+    this._students.update((list) => list.map((s) => (s.id === studentId ? written : s)));
+    this.persist(() => this.repository.saveStudent(written));
   }
 
   /**

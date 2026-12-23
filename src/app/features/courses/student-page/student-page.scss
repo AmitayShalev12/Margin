@@ -258,3 +258,33 @@
 .who-form {
   margin-inline-start: auto;
 }
+
+.paper-remove {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--c-surface-sunk);
+
+  > span {
+    flex: 1 1 16rem;
+    overflow-wrap: anywhere;
+  }
+}
+
+.removed {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.removed-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--c-ink-2);
+  overflow-wrap: anywhere;
+}

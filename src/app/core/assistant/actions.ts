@@ -321,7 +321,7 @@ export class AssistantActions {
         if (!student) return fail('מחיקת עבודה', 'לא מצאתי את התלמידה הזו ברשימה.');
         const paper = this.latestPaper(student.id);
         if (!paper) return fail(`העבודה של ${student.full_name}`, 'אין לה עבודה למחוק.');
-        this.data.deleteSubmission(paper.id);
+        this.data.removePaper(paper.id);
         return done(`מחיקת העבודה של ${student.full_name}`, 'העבודה נמחקה. התלמידה נשארת ברשימה.');
       }
 

@@ -103,7 +103,33 @@ describe('a student page', () => {
 
     expect([...host.querySelectorAll('.paper button')].map((b) => b.textContent?.trim())).toEqual([
       'עיבוד העבודה',
+      'הסרה',
     ]);
+  });
+
+  it('removes a paper only after she confirms, and offers the Drive file back', () => {
+    const { store, topic, noa } = setup();
+    const p = paper(store, noa.id, topic.id, 'דוקטורט.pdf');
+    store.updateSubmission(p.id, { drive_file_id: 'thesis' });
+
+    const { host, fixture } = render(noa.id);
+    const press = (label: string) => {
+      [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)!.click();
+      fixture.detectChanges();
+    };
+
+    press('הסרה');
+    expect(host.querySelector('.paper-remove')?.textContent).toContain('דוקטורט.pdf');
+    press('ביטול');
+    expect(store.submission(p.id)).toBeDefined();
+
+    press('הסרה');
+    press('כן, להסיר');
+    expect(store.submission(p.id)).toBeFalsy();
+    expect(host.querySelector('.removed')?.textContent).toContain('דוקטורט.pdf');
+
+    press('להחזיר');
+    expect(host.querySelector('.removed')).toBeNull();
   });
 
   it('says why processing failed, and stays on the page', async () => {
