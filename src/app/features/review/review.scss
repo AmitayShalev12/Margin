@@ -298,13 +298,6 @@
   color: var(--c-ink-3);
 }
 
-.group-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  padding-block-start: 4px;
-}
-
 // -- a comment --------------------------------------------------------------
 
 .comment {
@@ -889,6 +882,8 @@
 }
 
 .own-body {
+  // The box scrolls when it is full; the field she types in must not be squeezed.
+  flex-shrink: 0;
   font: inherit;
   font-size: var(--fs-sm);
   padding: var(--s-2);
@@ -1122,4 +1117,20 @@
 .copy-title {
   margin: 0;
   font-size: var(--fs-md);
+}
+
+// -- who a note of her own is for ---------------------------------------------
+
+.own-for {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-4);
+}
+
+.own-for-option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  font-size: var(--fs-sm);
+  cursor: pointer;
 }

@@ -8,7 +8,7 @@ import { DocxError, ImportedComment, readDocxComments } from '../import/docx-com
 import { CourseRuleKind } from '../models';
 import { callFunction } from '../supabase/function-call';
 import { SupabaseService } from '../supabase/supabase';
-import { keepableLesson } from './told';
+import { keepableLesson, namesStage } from './told';
 
 /**
  * Learning from last year's papers.
@@ -244,7 +244,7 @@ export class PastPapers {
               },
             );
             for (const rule of answer.rules) {
-              const body = stage ? `בשלב "${stage}": ${rule.body}` : rule.body;
+              const body = stage && namesStage(stage) ? `בשלב "${stage}": ${rule.body}` : rule.body;
               if (!keepableRule(rule.body, names, texts)) continue;
               if (this.data.courseRules().some((r) => r.body === body)) continue;
               if (this.data.addCourseRule(rule.kind, body, 'teacher', 'course', group)) summary.rules += 1;

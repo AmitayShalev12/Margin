@@ -98,6 +98,10 @@ export interface AnnotateRequest {
    * parts so that no single request is too big to finish.
    */
   part?: { index: number; total: number };
+  /** The whole paper's headings, so one part knows what the rest of it holds. */
+  outline?: string[];
+  /** Notes already drafted on the parts before this one, so none is made twice. */
+  already?: string[];
   /**
    * False asks for the scores alone, with the whole paper in view. It follows
    * the parts of a long paper, whose comments were already written.

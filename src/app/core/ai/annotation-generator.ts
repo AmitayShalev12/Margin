@@ -13,7 +13,8 @@ import {
 } from '../models';
 import { FunctionError, TRANSPORT_MESSAGES, callFunction } from '../supabase/function-call';
 import { SupabaseService } from '../supabase/supabase';
-import { resolveAnnotations } from './anchor-resolver';
+import { ruleAsSent } from '../learning/told';
+import { ResolvedAnnotation, resolveAnnotations } from './anchor-resolver';
 import {
   AnnotateRequest,
   AnnotateResponse,
@@ -45,6 +46,10 @@ export interface GenerationState {
   scoring: { returned: number; kept: number; unmatched: string[] } | null;
   /** Which part of a long paper is being read now. Absent for a short one. */
   progress?: { part: number; total: number } | null;
+  /** The draft is done and is being read a second time against her rules. */
+  checking?: boolean;
+  /** How many drafted notes that second reading left out. */
+  filtered?: number;
 }
 
 const IDLE: GenerationState = {
@@ -141,11 +146,22 @@ export function splitIntoParts<T extends { type: string; text: string }>(
   return parts;
 }
 
+/** A paper's headings, in order: they say which part of the work it is. */
+function headingsOf(blocks: readonly { type: string; text: string }[]): string[] {
+  return blocks
+    .filter((b) => b.type === 'heading')
+    .map((b) => b.text.trim())
+    .filter(Boolean)
+    .slice(0, 60);
+}
+
 /** Failures a second attempt at the same part can get past. */
 const WORTH_ANOTHER_TRY = new Set(['bad_response', 'generation_failed', 'timed_out', 'rate_limited']);
 
 /** Style examples and past decisions are the voice signal; more is better, but not unbounded. */
 const MAX_STYLE_EXAMPLES = 40;
+/** Of those, how many are kept for notes she wrote herself on papers in Margin. */
+const MAX_OWN_NOTES = 20;
 const MAX_STYLE_EDITS = 60;
 /** Accepts and dismissals are weaker per record, so fewer of them earn their tokens. */
 const MAX_STYLE_ACCEPTED = 30;
@@ -280,6 +296,8 @@ export class AnnotationGenerator {
           rubric: [],
           previous_scores: [],
           part,
+          outline: headingsOf(request.blocks),
+          already: drafts.map((d) => d.body),
         };
         try {
           const response = await this.callPart(partRequest);
@@ -360,8 +378,12 @@ export class AnnotationGenerator {
         .filter((a) => a.round_id === round.id && a.status !== 'pending')
         .map((a) => place(a.anchor)),
     );
-    const fresh = resolved.filter((item) => !settled.has(place(item.anchor)));
-    const repeated = resolved.length - fresh.length;
+    const unsettled = resolved.filter((item) => !settled.has(place(item.anchor)));
+    const repeated = resolved.length - unsettled.length;
+
+    this._state.update((s) => ({ ...s, progress: null, checking: true }));
+    const dropped = await this.secondLook(request, unsettled);
+    const fresh = unsettled.filter((item) => !dropped.has(item));
 
     const now = new Date().toISOString();
     const annotations: Annotation[] = fresh.map((item, index) => ({
@@ -426,6 +448,7 @@ export class AnnotationGenerator {
         : null,
       detail: null,
       discarded: rejected.length,
+      filtered: dropped.size,
       // Null when the round was never up for scoring, so the screen can tell
       // "not asked" apart from "asked and got nothing back".
       scoring: request.scoring === 'scored' ? { returned, kept, unmatched } : null,
@@ -496,7 +519,7 @@ export class AnnotationGenerator {
       rules: this.store
         .courseRules()
         .filter((r) => r.active)
-        .map((r) => ({ kind: r.kind, body: r.body, origin: r.origin })),
+        .map((r) => ({ kind: r.kind, body: ruleAsSent(r.body), origin: r.origin })),
       // A reference is a source now, and goes in the other field — sending it
       // in both would put the same authority in the prompt twice, once as
       // background and once as something to defer to.
@@ -549,14 +572,11 @@ export class AnnotationGenerator {
         // she gave one — both go through verbatim.
         notes: [s.notes, s.content].filter(Boolean).join('\n') || null,
       })),
-      style_examples: this.store
-        .herWriting()
-        .slice(0, MAX_STYLE_EXAMPLES)
-        .map((e) => ({
-          source: e.source,
-          student_text: e.student_text,
-          teacher_text: e.teacher_text,
-        })),
+      style_examples: this.writingToSend().map((e) => ({
+        source: e.source,
+        student_text: e.student_text,
+        teacher_text: e.teacher_text,
+      })),
       // Newest first, throughout: her most recent decisions describe her voice
       // best, and the caps below cut the oldest rather than an arbitrary slice.
       style_edits: this.decisions('edited')
@@ -575,6 +595,55 @@ export class AnnotationGenerator {
         .slice(0, MAX_STYLE_DISMISSED)
         .map((l) => ({ ai_text: l.ai_text, context_excerpt: l.context_excerpt })),
     };
+  }
+
+  /**
+   * Her writing, with room kept for the notes she wrote on this year's papers.
+   *
+   * It used to be the newest forty of everything. Uploading last year's papers
+   * made forty-two examples in one minute, all newer than anything else, and
+   * not one of her own notes was sent any more.
+   */
+  private writingToSend() {
+    const all = this.store.herWriting();
+    const own = all.filter((w) => w.source === 'own_comment').slice(0, MAX_OWN_NOTES);
+    const rest = all.filter((w) => !own.includes(w)).slice(0, MAX_STYLE_EXAMPLES - own.length);
+    return [...own, ...rest];
+  }
+
+  /**
+   * A second reading of the draft against her rules and the part handed in.
+   * Whatever goes wrong here, the notes stay: a failed check hides nothing.
+   */
+  private async secondLook(
+    request: AnnotateRequest,
+    notes: readonly ResolvedAnnotation[],
+  ): Promise<ReadonlySet<ResolvedAnnotation>> {
+    const none: ReadonlySet<ResolvedAnnotation> = new Set();
+    if (!notes.length) return none;
+    const text = new Map(request.blocks.map((b) => [b.id, b.text]));
+    try {
+      const answer = await callFunction<{ drop?: { id: string }[] }>(this.supabase, 'check-notes', {
+        course_name: request.course_name,
+        stage: request.assignment_title,
+        stage_brief: request.assignment_brief,
+        headings: headingsOf(request.blocks),
+        rules: request.rules.filter((r) => r.origin === 'teacher').map((r) => r.body),
+        removed: request.style_dismissed.map((d) => d.ai_text),
+        notes: notes.map((n, i) => ({
+          id: String(i),
+          kind: n.draft.kind,
+          quote: n.anchor.quote,
+          paragraph: (text.get(n.anchor.block_id) ?? '').slice(0, 1200),
+          body: n.draft.body,
+        })),
+      });
+      const dropped = new Set((answer.drop ?? []).map((d) => notes[Number(d.id)]).filter(Boolean));
+      // A check that throws everything out has gone wrong, not found everything wrong.
+      return dropped.size === notes.length ? none : dropped;
+    } catch {
+      return none;
+    }
   }
 
   /** Her decisions of one kind, newest first. */

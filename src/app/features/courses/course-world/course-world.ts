@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, untracked } from '@angular/core';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { filter, map } from 'rxjs';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 import { DataStore } from '../../../core/data/data-store';
 import { SyncService } from '../../../core/drive/sync';
@@ -29,6 +31,7 @@ import { FEATURE_FLAGS } from '../../../core/features';
             <a
               class="section"
               [routerLink]="['/courses', open.id, section.path]"
+              [queryParams]="section.path === 'grading' && student() ? { of: student() } : null"
               routerLinkActive="is-active"
               #rla="routerLinkActive"
               [attr.aria-current]="rla.isActive ? 'page' : null"
@@ -62,6 +65,22 @@ export class CourseWorld {
     const open = this.data.course();
     return open && open.id === this.courseId() ? open : null;
   });
+
+  private readonly url = toSignal(
+    this.router.events.pipe(
+      filter((e) => e instanceof NavigationEnd),
+      map(() => this.router.url),
+    ),
+    { initialValue: this.router.url },
+  );
+
+  /**
+   * The student whose page or form is open. The form tab opens hers: pressed
+   * from her page it used to open whichever form came first.
+   */
+  protected readonly student = computed(
+    () => this.url().match(/\/student\/([^/?#]+)/)?.[1] ?? this.url().match(/[?&]of=([^&#]+)/)?.[1] ?? null,
+  );
 
   constructor() {
     effect(() => {

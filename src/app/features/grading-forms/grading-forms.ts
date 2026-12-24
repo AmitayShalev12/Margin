@@ -192,6 +192,9 @@ export class GradingForms {
       const paper = lined ?? hers[hers.length - 1];
       if (paper) return paper.id;
     }
+    // Nobody chosen and several to choose from: ask, rather than open somebody's
+    // form at random with no sign of why it is that one.
+    if (this.students().length > 1 || student) return null;
     const withLines = this.submissions().find((s) => s.lines > 0);
     return withLines?.id ?? this.submissions()[0]?.id ?? null;
   });
@@ -942,6 +945,12 @@ export class GradingForms {
   protected readonly currentName = computed(() => {
     const id = this.currentStudent();
     return id ? this.data.studentName(id) : '';
+  });
+
+  /** A student asked for in the address who has nothing handed in yet. */
+  protected readonly asked = computed(() => {
+    const student = this.of();
+    return student && !this.currentStudent() ? this.data.studentName(student) : '';
   });
 
   /** Her papers, one per stage, in the course's order of stages. */

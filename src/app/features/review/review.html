@@ -140,6 +140,18 @@
           </div>
         }
 
+        @if (gen().filtered; as filtered) {
+          <!-- Said, never silent: something was drafted and she is not seeing it. -->
+          <p class="batch-note">
+            {{
+              filtered
+                | count
+                  : 'בבדיקה שנייה הורדתי הערה אחת שלא התאימה לכללים שלך או לחלק שהוגש.'
+                  : 'בבדיקה שנייה הורדתי # הערות שלא התאימו לכללים שלך או לחלק שהוגש.'
+                  : 'בבדיקה שנייה הורדתי שתי הערות שלא התאימו לכללים שלך או לחלק שהוגש.'
+            }}
+          </p>
+        }
         @if (gen().discarded) {
           <p class="batch-note">
             {{
@@ -466,7 +478,9 @@
             and the honest response to a frozen page is to reload — which
             throws the run away.
           -->
-          @if (gen().progress; as progress) {
+          @if (gen().checking) {
+            <app-working label="בודקת את ההערות מול הכללים שלך" />
+          } @else if (gen().progress; as progress) {
             <!-- A long paper is read in parts, and she sees which one. -->
             <app-working
               [label]="'קוראת את העבודה: חלק ' + progress.part + ' מתוך ' + progress.total"
@@ -674,9 +688,30 @@
       </div>
     }
 
+    <!--
+      Who it is for. She wrote "why do you not learn this, it is the third
+      time" in a note that goes to the student, because this was the only box.
+    -->
+    <div class="own-for" role="radiogroup" aria-label="למי ההערה">
+      @for (o of ownForOptions; track o.key) {
+        <label class="own-for-option">
+          <input
+            type="radio"
+            name="own-for"
+            [checked]="ownFor() === o.key"
+            (change)="ownFor.set(o.key)"
+          />
+          {{ o.label }}
+        </label>
+      }
+    </div>
+    @if (ownError(); as message) {
+      <p class="gen-error" role="alert">{{ message }}</p>
+    }
+
     <div class="own-actions">
       <button type="button" class="btn btn-primary btn-sm" (click)="saveOwnComment()">
-        הוספת ההערה
+        {{ ownFor() === 'ai' ? 'שמירה ל־AI' : 'הוספת ההערה' }}
       </button>
       <button type="button" class="btn btn-plain btn-sm" (click)="cancelOwnComment()">
         ביטול

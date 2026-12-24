@@ -64,8 +64,9 @@ describe('the learning loop', () => {
     sent = [];
     reply = { summary: 'סיכום', annotations: [] };
 
-    globalThis.fetch = (async (_url: string, init: RequestInit = {}) => {
-      sent.push(JSON.parse(String(init.body)) as AnnotateRequest);
+    globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
+      // The draft is read a second time afterwards; what teaches the model is in the first call.
+      if (String(url).endsWith('/annotate')) sent.push(JSON.parse(String(init.body)) as AnnotateRequest);
       return new Response(JSON.stringify(reply), {
         status: 200,
         headers: { 'content-type': 'application/json' },

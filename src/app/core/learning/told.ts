@@ -1,6 +1,28 @@
 import { AnnotationKind, CourseRuleKind } from '../models';
 
 /**
+ * Whether a station's name says which stage it is. "משימה 5" does not.
+ *
+ * What she told the AI was kept with the name of the station she was on. In a
+ * course whose stations are numbered, that tied it to "משימה 5" alone: the
+ * next student's paper sat under "משימה 3", and the same note came back.
+ */
+export function namesStage(title: string): boolean {
+  return !/^(משימה|מטלה|עבודה|תרגיל|שלב|הגשה|מאמר)?[\s\d().]*$/.test(title.trim());
+}
+
+/** A saved rule without the name of a station that says nothing, so it holds everywhere. */
+export function ruleAsSent(body: string): string {
+  return body.replace(/^בשלב "([^"]*)":?\s+/, (all, stage: string) => (namesStage(stage) ? all : ''));
+}
+
+/** What she wrote in a note of her own, kept as a rule for later papers. */
+export function ownNoteRule(stage: string | null, note: string): string {
+  const where = stage && namesStage(stage) ? `בשלב "${stage.trim()}": ` : '';
+  return `${where}${note.replace(/\s+/g, ' ').trim()}`;
+}
+
+/**
  * What she said to the AI about one of its notes, as a rule of hers.
  *
  * She reads a drafted note and has something to say about it that a button
@@ -22,7 +44,7 @@ export function toldRule(input: {
   const squeeze = (text: string) => text.replace(/\s+/g, ' ').trim();
   const note = squeeze(input.note);
   const short = note.length > 240 ? `${note.slice(0, 240)}…` : note;
-  const where = input.stage ? `בשלב "${squeeze(input.stage)}" ` : '';
+  const where = input.stage && namesStage(input.stage) ? `בשלב "${squeeze(input.stage)}" ` : '';
   const decision = input.kept ? 'השאירה את ההערה' : 'הסירה את ההערה';
   return `${where}הוצעה ההערה: "${short}". המרצה ${decision} ואמרה: "${squeeze(input.said)}"`;
 }

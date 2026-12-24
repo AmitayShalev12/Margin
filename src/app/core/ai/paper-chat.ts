@@ -2,7 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 
 import { DataStore } from '../data/data-store';
 import { failureMessage } from './annotation-generator';
-import { keepableLesson } from '../learning/told';
+import { keepableLesson, ruleAsSent } from '../learning/told';
 import { CourseRuleKind, UUID } from '../models';
 import { callFunction } from '../supabase/function-call';
 import { SupabaseService } from '../supabase/supabase';
@@ -89,7 +89,7 @@ export class PaperChat {
       rules: this.data
         .courseRules()
         .filter((r) => r.active)
-        .map((r) => r.body),
+        .map((r) => ruleAsSent(r.body)),
     };
   }
 

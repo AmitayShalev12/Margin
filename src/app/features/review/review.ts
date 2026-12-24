@@ -37,7 +37,7 @@ import {
 } from '../../core/presentation/annotation-kind';
 import { renderBlock, sectionsOf } from '../../core/presentation/document-render';
 import { savedComments } from '../../core/presentation/saved-comments';
-import { ruleKindFor, toldRule } from '../../core/learning/told';
+import { keepableLesson, ownNoteRule, ruleKindFor, toldRule } from '../../core/learning/told';
 import { roundChanges } from '../../core/rounds/round-changes';
 import { SELECTION_REFUSAL, anchorFromSelection } from '../../core/presentation/selection-anchor';
 import { submittedAt } from '../../core/presentation/submission-status';
@@ -808,6 +808,8 @@ export class Review {
     this.picking.set(false);
     this.composing.set(result.anchor);
     this.ownBody.set('');
+    this.ownFor.set('student');
+    this.ownError.set(null);
   }
 
   /**
@@ -820,10 +822,48 @@ export class Review {
     document.addEventListener('mouseup', () => this.captureSelection(), { once: true });
   }
 
+  // Who a note of her own is for: the student, the AI's next checks, or both.
+  protected readonly ownForOptions = [
+    { key: 'student', label: 'לתלמידה' },
+    { key: 'both', label: 'לתלמידה, ושה־AI יזכור לבדיקות הבאות' },
+    { key: 'ai', label: 'רק ל־AI, התלמידה לא תראה' },
+  ] as const;
+  protected readonly ownFor = signal<'student' | 'both' | 'ai'>('student');
+  protected readonly ownError = signal<string | null>(null);
+
+  /** Keeps her note as a rule of the course. False, with the reason shown, when it cannot be. */
+  private rememberOwn(): boolean {
+    const said = this.ownBody().trim();
+    if (!said) {
+      this.ownError.set('צריך לכתוב את ההערה.');
+      return false;
+    }
+    // A rule goes out with other students' papers.
+    if (!keepableLesson(said, this.data.studentName(this.submission().student_id), this.blocks().map((b) => b.text))) {
+      this.ownError.set(
+        'ה־AI לא יכול לזכור את זה ככה, כי יש כאן שם של תלמידה או משפט מהעבודה שלה. אפשר לנסח באופן כללי.',
+      );
+      return false;
+    }
+    const stage = this.data.assignmentById(this.submission().assignment_id)?.title ?? null;
+    return !!this.data.addCourseRule(ruleKindFor(this.ownKind()), ownNoteRule(stage, said), 'teacher');
+  }
+
   protected saveOwnComment() {
     const anchor = this.composing();
     const round = this.round();
     if (!anchor || !round) return;
+
+    this.ownError.set(null);
+    if (this.ownFor() !== 'student') {
+      if (!this.rememberOwn()) return;
+      this.removed.set(null);
+      this.toldSaved.set(true);
+      if (this.ownFor() === 'ai') {
+        this.cancelOwnComment();
+        return;
+      }
+    }
 
     const written = this.data.addOwnAnnotation({
       submissionId: this.submission().id,
@@ -851,6 +891,7 @@ export class Review {
   }
 
   protected cancelOwnComment() {
+    this.ownError.set(null);
     this.composing.set(null);
     this.ownBody.set('');
     this.selectionError.set(null);

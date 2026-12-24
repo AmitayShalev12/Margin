@@ -108,6 +108,10 @@ interface AnnotateRequest {
   style_dismissed: { ai_text: string; context_excerpt: string | null }[];
   /** Set when `blocks` is one part of a longer paper, which is read in parts. */
   part?: { index: number; total: number };
+  /** The whole paper's headings, so one part knows what the rest of it holds. */
+  outline?: string[];
+  /** Notes already drafted on the parts before this one. */
+  already?: string[];
   /** False asks for the scores alone: the comments were written part by part. */
   comments?: boolean;
 }
@@ -340,10 +344,32 @@ function knowledgeBase(body: AnnotateRequest): string {
     );
   }
 
-  if (body.style_examples.length) {
+  /**
+   * Notes she wrote on papers are more than a voice to copy: they are what she
+   * raises when nobody drafts anything for her. Read as wording only, the same
+   * note had to be written by hand on paper after paper.
+   */
+  const hersOnPapers = body.style_examples.filter(
+    (e) => e.source === 'own_comment' || e.source === 'past_feedback',
+  );
+  const otherWriting = body.style_examples.filter((e) => !hersOnPapers.includes(e));
+  if (hersOnPapers.length) {
+    parts.push(
+      `# Notes she wrote herself on students' papers\n` +
+        `This is what she raises, and how she says it. Where the same kind of problem is in this ` +
+        `paper, raise it. Do not carry over details that belong to the other paper.\n` +
+        hersOnPapers
+          .map((e) =>
+            e.student_text ? `- On "${e.student_text}": ${e.teacher_text}` : `- ${e.teacher_text}`,
+          )
+          .join('\n'),
+    );
+  }
+
+  if (otherWriting.length) {
     parts.push(
       `# Her own writing\n` +
-        body.style_examples
+        otherWriting
           .map((e) =>
             e.student_text
               ? `On "${e.student_text}" she wrote: ${e.teacher_text}`
@@ -380,13 +406,13 @@ function knowledgeBase(body: AnnotateRequest): string {
    * The only evidence of what she does *not* want raised.
    *
    * It has to be framed narrowly. She dismisses a comment because that comment
-   * was wrong on that text, not because the whole category is unwelcome —
-   * reading it as "stop flagging sources" would quietly undo the coverage
-   * instruction, which is the one thing this prompt cannot afford to lose.
+   * was wrong on that text; one of them is not a whole category to stop
+   * raising. Several alike are: she kept removing the same note, and being
+   * told to read each one alone is why it kept coming back.
    */
   if (body.style_dismissed?.length) {
     parts.push(
-      `# Comments she threw away\nShe read these and decided they were not worth her student's attention. Avoid drafting their like — but treat each as a judgement about that specific comment on that specific text, not as a whole category to stop raising.\n` +
+      `# Comments she threw away\nShe read these and decided they were not worth her student's attention. Do not draft their like. When several of them make the same kind of point, she does not want that point raised at all.\n` +
         body.style_dismissed
           .map((e) => `- ${e.ai_text}${e.context_excerpt ? `\n  On: "${e.context_excerpt}"` : ''}`)
           .join('\n'),
@@ -416,6 +442,15 @@ function documentMessage(body: AnnotateRequest): string {
         `remark that the paper is incomplete: the rest is being read separately. ` +
         `Keep the paragraph for the teacher to one sentence about this part.`,
     );
+    if (body.outline?.length) {
+      notes.push(`The headings of the whole paper, in order: ${body.outline.join(' | ')}`);
+    }
+    if (body.already?.length) {
+      notes.push(
+        `Notes already written on the earlier parts. Do not make the same point again:\n` +
+          body.already.map((n) => `- ${n}`).join('\n'),
+      );
+    }
   }
   if (body.comments === false) {
     notes.push(

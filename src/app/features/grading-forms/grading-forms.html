@@ -9,7 +9,7 @@
   @if (students().length) {
     <div class="card chooser">
       <h2 class="owner">
-        טופס הציון של {{ currentName() || '…' }}
+        {{ currentName() ? 'טופס הציון של ' + currentName() : asked() ? 'ל' + asked() + ' עוד אין עבודה, ולכן אין טופס' : 'של מי הטופס?' }}
         @if (currentStage(); as stage) {
           <span class="owner-stage">{{ stage }}</span>
         }
@@ -18,6 +18,9 @@
         <label class="choose">
           <span class="choose-label">התלמידה</span>
           <select class="control" (change)="selectStudent($any($event.target).value)">
+            @if (!currentStudent()) {
+              <option value="" selected>בחירת תלמידה</option>
+            }
             @for (s of students(); track s.id) {
               <option [value]="s.id" [selected]="s.id === currentStudent()">{{ s.name }}</option>
             }
