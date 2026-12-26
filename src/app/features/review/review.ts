@@ -15,6 +15,7 @@ import {
   signal,
   untracked,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
@@ -37,7 +38,9 @@ import {
 } from '../../core/presentation/annotation-kind';
 import { renderBlock, sectionsOf } from '../../core/presentation/document-render';
 import { savedComments } from '../../core/presentation/saved-comments';
-import { keepableLesson, ownNoteRule, ruleKindFor, toldRule } from '../../core/learning/told';
+import { OwnNoteMemory } from '../../core/learning/own-note-memory';
+import { ruleKindFor, toldRule } from '../../core/learning/told';
+import { RememberNote } from '../../shared/ui/remember-note/remember-note';
 import { roundChanges } from '../../core/rounds/round-changes';
 import { SELECTION_REFUSAL, anchorFromSelection } from '../../core/presentation/selection-anchor';
 import { submittedAt } from '../../core/presentation/submission-status';
@@ -116,7 +119,7 @@ function commentCount(n: number): string {
 @Component({
   selector: 'app-review',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CountPipe, NgTemplateOutlet, RouterLink, BidiText, NotesToDrive, PaperChatPanel, ReliabilityPanel, Working],
+  imports: [CountPipe, NgTemplateOutlet, RouterLink, BidiText, NotesToDrive, PaperChatPanel, ReliabilityPanel, RememberNote, Working],
   templateUrl: './review.html',
   styleUrl: './review.scss',
 })
@@ -265,6 +268,7 @@ export class Review {
     this.editingId.set(null);
     this.tellingId.set(null);
     this.toldSaved.set(false);
+    this.justAdded.set(null);
     this.sheetId.set(null);
     queueMicrotask(() => {
       window.scrollTo({ top: 0 });
@@ -620,6 +624,19 @@ export class Review {
     if (this.activeId() !== id) this.activeId.set(id);
   }
 
+  private readonly heights = new Map<string, number>();
+
+  /**
+   * A folded note is not on the page and measures as nothing. Taken at that,
+   * it always fitted, came back, no longer fitted and was folded again, without
+   * end. It keeps the height it had when it was last seen, open or closed.
+   */
+  private heightOf(id: string, card: HTMLElement | null): number {
+    const key = `${id} ${this.isOpenCard(id)}`;
+    if (card?.offsetHeight) this.heights.set(key, card.offsetHeight);
+    return this.heights.get(key) ?? 90;
+  }
+
   /**
    * Puts each note level with its sentence.
    *
@@ -644,7 +661,7 @@ export class Review {
       return {
         id: c.id,
         target: sentence ? Math.max(0, sentence.getBoundingClientRect().top - base) : 0,
-        height: card?.offsetHeight ?? 0,
+        height: this.heightOf(c.id, card),
       };
     });
     items.sort((a, b) => a.target - b.target);
@@ -839,14 +856,37 @@ export class Review {
       return false;
     }
     // A rule goes out with other students' papers.
-    if (!keepableLesson(said, this.data.studentName(this.submission().student_id), this.blocks().map((b) => b.text))) {
+    const result = this.memory.remember(this.submission().id, this.ownKind(), said);
+    if (result === 'personal') {
       this.ownError.set(
         'ה־AI לא יכול לזכור את זה ככה, כי יש כאן שם של תלמידה או משפט מהעבודה שלה. אפשר לנסח באופן כללי.',
       );
       return false;
     }
-    const stage = this.data.assignmentById(this.submission().assignment_id)?.title ?? null;
-    return !!this.data.addCourseRule(ruleKindFor(this.ownKind()), ownNoteRule(stage, said), 'teacher');
+    return result === 'saved';
+  }
+
+  private readonly memory = inject(OwnNoteMemory);
+  /** The notes on this paper she wrote herself. */
+  protected readonly own = computed(
+    () => new Set(this.live().filter((a) => a.origin === 'teacher').map((a) => a.id)),
+  );
+  /** A note she just wrote for the student alone, until she answers or closes the line. */
+  protected readonly justAdded = signal<UUID | null>(null);
+  private readonly remembering = viewChildren(RememberNote);
+
+  protected rememberAdded(id: UUID) {
+    this.justAdded.set(null);
+    const note = this.data.annotation(id);
+    if (!note) return;
+    const result = this.memory.remember(note.submission_id, note.kind, note.body);
+    if (result === 'saved') {
+      this.toldSaved.set(true);
+      return;
+    }
+    // It needs other words: open the note, with the box to write them in.
+    this.tapRun(id);
+    setTimeout(() => this.remembering().find((r) => r.noteId() === id)?.remember(note.body));
   }
 
   protected saveOwnComment() {
@@ -855,6 +895,7 @@ export class Review {
     if (!anchor || !round) return;
 
     this.ownError.set(null);
+    this.justAdded.set(null);
     if (this.ownFor() !== 'student') {
       if (!this.rememberOwn()) return;
       this.removed.set(null);
@@ -878,6 +919,11 @@ export class Review {
       return;
     }
 
+    if (this.ownFor() === 'student') {
+      this.removed.set(null);
+      this.toldSaved.set(false);
+      this.justAdded.set(written.id);
+    }
     this.composing.set(null);
     this.ownBody.set('');
     this.selectionError.set(null);

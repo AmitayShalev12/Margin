@@ -413,6 +413,15 @@
                     }
                   </div>
                 }
+                @if (own().has(c.id)) {
+                  <app-remember-note [noteId]="c.id" />
+                } @else if (!c.isPending) {
+                  <!-- Something to say to the AI can come to her after she decided, too. -->
+                  <ng-container
+                    [ngTemplateOutlet]="tellAi"
+                    [ngTemplateOutletContext]="{ $implicit: c }"
+                  />
+                }
               }
             </div>
             }
@@ -607,6 +616,15 @@
           <p class="posted-note">ההערה כבר נשלחה ל־Drive; הביטול לא מוחק אותה משם.</p>
         }
       }
+      @if (own().has(c.id)) {
+        <app-remember-note [noteId]="c.id" />
+      } @else if (!c.isPending) {
+        <!-- Something to say to the AI can come to her after she decided, too. -->
+        <ng-container
+          [ngTemplateOutlet]="tellAi"
+          [ngTemplateOutletContext]="{ $implicit: c }"
+        />
+      }
     }
   </div>
 }
@@ -730,6 +748,15 @@
   <div class="back-bar anim-rise" role="status">
     <span>מה שאמרת נשמר. ה־AI יתחשב בזה מהבדיקה הבאה.</span>
     <button type="button" class="btn btn-plain btn-sm" (click)="toldSaved.set(false)">סגירה</button>
+  </div>
+} @else if (justAdded(); as id) {
+  <!-- She missed the choice while writing, more than once. Asked here again. -->
+  <div class="back-bar anim-rise" role="status">
+    <span>ההערה נוספה לתלמידה.</span>
+    <button type="button" class="btn btn-primary btn-sm" (click)="rememberAdded(id)">
+      שגם ה־AI יזכור
+    </button>
+    <button type="button" class="btn btn-plain btn-sm" (click)="justAdded.set(null)">סגירה</button>
   </div>
 } @else if (cameFrom()) {
   <div class="back-bar anim-rise" role="region" aria-label="חזרה להערה">
