@@ -100,6 +100,30 @@ export function describeFailure(table: string, error: PostgrestFailure): string 
 }
 
 /**
+ * A row without the two things Postgres cannot hold in text: U+0000, and half
+ * of a surrogate pair (an emoji cut in the middle).
+ *
+ * One such character refuses the whole row, on every retry, and all she could
+ * see was that her work was not saved. Neither shows on screen, so nothing she
+ * can read is lost. The row itself is returned when there is nothing to clean.
+ */
+export function storable<T>(row: T): T {
+  if (typeof row === 'string') return row.replace(/[\0\p{Surrogate}]/gu, '') as T;
+  if (Array.isArray(row)) {
+    const items = row.map((item) => storable(item));
+    return items.some((item, i) => item !== row[i]) ? (items as T) : row;
+  }
+  if (row && typeof row === 'object') {
+    const entries = Object.entries(row).map(([key, value]) => [key, storable(value)] as const);
+    const source = row as Record<string, unknown>;
+    return entries.some(([key, value]) => value !== source[key])
+      ? (Object.fromEntries(entries) as T)
+      : row;
+  }
+  return row;
+}
+
+/**
  * Durable storage in Postgres.
  *
  * Model fields are the column names, so every write is a plain upsert with no
@@ -413,7 +437,7 @@ export class SupabaseRepository extends Repository {
 
   private async upsert(table: string, row: object, onConflict: string): Promise<void> {
     this.requireSession();
-    const { error } = await this.supabase.client.from(table).upsert(row, { onConflict });
+    const { error } = await this.supabase.client.from(table).upsert(storable(row), { onConflict });
     if (error) throw new Error(describeFailure(table, error));
   }
 }

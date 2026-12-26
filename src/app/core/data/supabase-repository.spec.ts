@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { Annotation, Submission, SubmissionRound } from '../models';
 import { SupabaseService } from '../supabase/supabase';
 import { NOT_SIGNED_IN } from './repository';
-import { SupabaseRepository, describeFailure } from './supabase-repository';
+import { SupabaseRepository, describeFailure, storable } from './supabase-repository';
 
 /**
  * The Supabase path can't be exercised against a live project here, so these
@@ -289,5 +289,27 @@ describe('loading a table longer than one page', () => {
     await repository.load();
 
     expect(supabase.pages.filter((p) => p.table === 'annotations')).toHaveLength(1);
+  });
+});
+
+describe('text Postgres cannot hold', () => {
+  it('drops U+0000 and half an emoji, wherever they sit in the row', () => {
+    const row = {
+      id: 'r1',
+      round_number: 2,
+      document_text: 'שלום\u0000 עולם',
+      document_blocks: [{ id: 'b0', text: 'חצי \ud83d סמל' }, { id: 'b1', text: 'שלם 😀' }],
+      received_at: null,
+    };
+    expect(storable(row)).toEqual({
+      ...row,
+      document_text: 'שלום עולם',
+      document_blocks: [{ id: 'b0', text: 'חצי  סמל' }, { id: 'b1', text: 'שלם 😀' }],
+    });
+  });
+
+  it('hands back the same row when there is nothing to clean', () => {
+    const row = { id: 'r1', blocks: [{ text: 'רגיל' }], at: null };
+    expect(storable(row)).toBe(row);
   });
 });

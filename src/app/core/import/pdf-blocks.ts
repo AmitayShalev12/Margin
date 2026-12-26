@@ -33,6 +33,13 @@ const PARAGRAPH_GAP = 1.4;
  */
 const SHORT_LINE = 0.8;
 
+/**
+ * A glyph the PDF's font gives no letter for comes out as a control character,
+ * most often U+0000. It shows as nothing, and Postgres refuses the whole paper
+ * over it, so it is dropped here, before anything is anchored to the text.
+ */
+const NOT_TEXT = /[\u0000-\u0008\u000e-\u001f\u007f]/g;
+
 interface Line {
   text: string;
   y: number;
@@ -69,8 +76,9 @@ function linesOf(items: readonly PdfItem[]): Line[] {
     current = null;
   };
 
-  for (const item of items) {
-    if (!item.str || !item.str.trim()) {
+  for (const raw of items) {
+    const item = { ...raw, str: (raw.str ?? '').replace(NOT_TEXT, '') };
+    if (!item.str.trim()) {
       // An empty piece is pdf.js marking a line's end; its own position says nothing.
       continue;
     }

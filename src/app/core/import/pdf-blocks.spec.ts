@@ -69,3 +69,11 @@ describe('a PDF as document blocks', () => {
     expect(isPdf('הצעה.docx')).toBe(false);
   });
 });
+
+describe('characters the PDF has no letter for', () => {
+  it('are left out, and a piece made only of them is not a line', () => {
+    const at = (str: string, y: number) => ({ str, x: 0, y, width: 100, height: 10 });
+    const blocks = blocksFromPdfPages([[at('מתח\u0000 ולחץ\u0001', 100), at('\u0000\u0000', 40)]]);
+    expect(blocks.map((b) => b.text)).toEqual(['מתח ולחץ']);
+  });
+});
