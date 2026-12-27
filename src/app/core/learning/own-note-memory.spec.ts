@@ -91,4 +91,17 @@ describe('a note she already wrote, and the AI remembering it', () => {
     expect(store.courseRules()).toHaveLength(before + 1);
     expect(store.courseRules().some((r) => r.body.includes(name))).toBe(false);
   });
+
+  it('follows her when she rewords the note, and stays out of it when it was never remembered', () => {
+    const note = write('חסר מקור.');
+    const before = store.courseRules().length;
+    expect(memory.follow(note, 'חסר מקור לטענה.')).toBeNull();
+    expect(store.courseRules()).toHaveLength(before);
+
+    memory.remember(NOA, note.kind, note.body);
+    expect(memory.follow(note, 'חסר מקור לטענה.')).toBe('saved');
+    expect(store.courseRules()).toHaveLength(before + 1);
+    expect(memory.ruleFor(NOA, 'חסר מקור לטענה.')).toBeTruthy();
+    expect(memory.ruleFor(NOA, 'חסר מקור.')).toBeNull();
+  });
 });

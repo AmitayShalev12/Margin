@@ -45,6 +45,18 @@
   }
 </ng-template>
 
+<!--
+  A note she wrote was never waiting for a decision, so there is none to take
+  back: "ביטול ההחלטה" on it did nothing. What she can want is to change it or
+  to take it off the paper.
+-->
+<ng-template #ownNote let-c>
+  <button type="button" class="act act-ghost" (click)="startEdit(c.id)">עריכה</button>
+  <button type="button" class="act act-quiet" (click)="decide(c.id, 'dismissed')">
+    הסרת ההערה
+  </button>
+</ng-template>
+
 <!-- Approving what is left in one press: beside the paper on a wide screen, above the list on a phone. -->
 <ng-template #rest>
   @if (pendingCount() > 1 && !pendingSummary()) {
@@ -398,6 +410,16 @@
                     [ngTemplateOutlet]="tellAi"
                     [ngTemplateOutletContext]="{ $implicit: c }"
                   />
+                } @else if (c.isOwn && !c.isResolved) {
+                  <div class="actions">
+                    <ng-container
+                      [ngTemplateOutlet]="ownNote"
+                      [ngTemplateOutletContext]="{ $implicit: c }"
+                    />
+                    @if (c.wasPosted) {
+                      <span class="posted-note">כבר נשלחה ל־Drive</span>
+                    }
+                  </div>
                 } @else if (c.canUndo) {
                   <!--
                     The way back. Until this existed a decision was
@@ -607,6 +629,13 @@
           סימון כטופל
         </button>
         <ng-container [ngTemplateOutlet]="tellAi" [ngTemplateOutletContext]="{ $implicit: c }" />
+      } @else if (c.isOwn && !c.isResolved) {
+        <div class="sheet-actions">
+          <ng-container [ngTemplateOutlet]="ownNote" [ngTemplateOutletContext]="{ $implicit: c }" />
+        </div>
+        @if (c.wasPosted) {
+          <p class="posted-note">ההערה כבר נשלחה ל־Drive; שינוי או הסרה כאן לא משנים אותה שם.</p>
+        }
       } @else if (c.canUndo) {
         <!-- The same way back as on the card. -->
         <div class="sheet-actions">
@@ -740,7 +769,7 @@
 
 @if (removed()) {
   <div class="back-bar anim-rise" role="status">
-    <span>{{ toldSaved() ? 'ההערה הוסרה, ומה שאמרת נשמר ל־AI.' : 'ההערה הוסרה.' }}</span>
+    <span>{{ removedLine() }}</span>
     <button type="button" class="btn btn-primary btn-sm" (click)="bringBack()">להחזיר אותה</button>
     <button type="button" class="btn btn-plain btn-sm" (click)="removed.set(null)">סגירה</button>
   </div>

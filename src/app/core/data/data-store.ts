@@ -2386,10 +2386,18 @@ export class DataStore {
    * A button that is there sometimes and not others — with the difference
    * being whether the page happened to reload since — is worse than no button:
    * she would learn it is unreliable rather than learn the rule.
+   *
+   * Except a note she wrote herself and has done nothing to since: it is
+   * accepted from birth, and "undoing" that left it exactly as it was.
    */
   canUndo(id: UUID): boolean {
     const annotation = this.annotation(id);
-    return !!annotation && annotation.status !== 'pending';
+    if (!annotation || annotation.status === 'pending') return false;
+    return !(
+      annotation.origin === 'teacher' &&
+      annotation.status === 'accepted' &&
+      !this.previous.has(id)
+    );
   }
 
   /**

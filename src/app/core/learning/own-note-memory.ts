@@ -42,6 +42,16 @@ export class OwnNoteMemory {
     if (rule) this.data.deleteCourseRule(rule.id);
   }
 
+  /**
+   * She reworded a note the AI remembers: it remembers the new words instead.
+   * Null when it never remembered the note, so there was nothing to change.
+   */
+  follow(before: Pick<Annotation, 'submission_id' | 'kind' | 'body'>, said: string) {
+    if (before.body === said || !this.ruleFor(before.submission_id, before.body)) return null;
+    this.forget(before);
+    return this.remember(before.submission_id, before.kind, said);
+  }
+
   private wording(submissionId: UUID, said: string): string {
     const submission = this.data.submission(submissionId);
     const stage = submission ? this.data.assignmentById(submission.assignment_id)?.title : null;

@@ -82,6 +82,8 @@ interface ViewComment {
   isResolved: boolean;
   /** Whether her decision on this one can still be taken back. */
   canUndo: boolean;
+  /** She wrote it herself, so it is hers to change or remove, not to decide on. */
+  isOwn: boolean;
   /**
    * Already sent to the student's Drive.
    *
@@ -884,9 +886,13 @@ export class Review {
       this.toldSaved.set(true);
       return;
     }
-    // It needs other words: open the note, with the box to write them in.
+    this.askForOtherWords(id, note.body);
+  }
+
+  /** Words the AI cannot keep as they are: open the note, with the box to change them in. */
+  private askForOtherWords(id: UUID, said: string) {
     this.tapRun(id);
-    setTimeout(() => this.remembering().find((r) => r.noteId() === id)?.remember(note.body));
+    setTimeout(() => this.remembering().find((r) => r.noteId() === id)?.remember(said));
   }
 
   protected saveOwnComment() {
@@ -979,6 +985,7 @@ export class Review {
     if (this.editingId() === id) this.editingId.set(null);
     if (this.tellingId() === id) this.tellingId.set(null);
     this.toldSaved.set(false);
+    this.justAdded.set(null);
     // A removed note leaves the screen, so the way back has to stay behind.
     this.removed.set(status === 'dismissed' ? id : null);
   }
@@ -1031,6 +1038,15 @@ export class Review {
   /** The note she just removed, until she brings it back or moves on. */
   protected readonly removed = signal<UUID | null>(null);
 
+  /** Taking a note off the paper does not make the AI forget it, and she is told so. */
+  protected readonly removedLine = computed(() => {
+    if (this.toldSaved()) return 'ההערה הוסרה, ומה שאמרת נשמר ל־AI.';
+    const note = this.data.annotation(this.removed() ?? '');
+    return note?.origin === 'teacher' && this.memory.ruleFor(note.submission_id, note.body)
+      ? 'ההערה הוסרה מהעבודה. ה־AI עדיין זוכר אותה, ואפשר למחוק את זה ב״כללים וחומרים״.'
+      : 'ההערה הוסרה.';
+  });
+
   protected bringBack() {
     const id = this.removed();
     if (!id) return;
@@ -1060,9 +1076,14 @@ export class Review {
 
   protected saveEdit(id: UUID) {
     const text = this.draft().trim();
+    const before = this.data.annotation(id);
     if (text) this.data.editAnnotation(id, text);
     this.editingId.set(null);
     this.sheetId.set(null);
+    // What the AI remembers of her own note follows the new wording.
+    if (text && before?.origin === 'teacher' && this.memory.follow(before, text) === 'personal') {
+      this.askForOtherWords(id, text);
+    }
   }
 
   protected cancelEdit() {
@@ -1146,6 +1167,7 @@ export class Review {
       isPending: a.status === 'pending',
       isResolved: a.status === 'resolved',
       canUndo: this.data.canUndo(a.id),
+      isOwn: a.origin === 'teacher',
       wasPosted: !!a.posted_comment_id,
     };
   }

@@ -146,6 +146,8 @@ describe('undoing a decision', () => {
       body: 'הערה שכתבתי בעצמי',
     });
     expect(mine).toBeTruthy();
+    // Nothing was decided yet, so there is nothing to offer to take back.
+    expect(store.canUndo(mine!.id)).toBe(false);
 
     store.setAnnotationStatus(mine!.id, 'dismissed');
     store.undoDecision(mine!.id);
